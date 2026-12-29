@@ -447,8 +447,9 @@ export const register: Register = on => {
 
     const { Box, Text } = $.ui.resolve(e)
     const c = await read($, cat)
-    // Too short or narrow for the full cat: just his face.
-    const isSmall = maxRows < CAT_ROWS || columns < FULL_COLUMNS
+    // Too short or narrow for the full cat, or no fullscreen layout, which cuts
+    // his middle row: just his face.
+    const isSmall = maxRows < CAT_ROWS || columns < FULL_COLUMNS || e.viewport?.isFullscreen === false
     const rows = isSmall ? [FACE[c.action].padEnd(FACE_W)] : sprite(c.action, c.frame)
     const width = isSmall ? FACE_W : W
 

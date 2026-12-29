@@ -2,7 +2,7 @@
 
 A small ASCII cat who lives at the bottom right of Claude Code, under the input. Click him to pet him.
 
-He needs Claude Code's fullscreen terminal layout.
+He looks best in the fullscreen layout: run `/tui fullscreen` once. Without it, or in a narrow window, you see just his face.
 
 ## Install
 
