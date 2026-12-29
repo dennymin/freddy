@@ -12,6 +12,8 @@ In a Claude Code terminal session:
 /plugin install freddy --marketplace dennymin/freddy
 ```
 
+This repository is private, so the computer needs access to it first: `gh auth login`, then `gh auth setup-git`.
+
 ## Update
 
 In a terminal, then restart Claude Code:
