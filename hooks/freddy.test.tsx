@@ -30,6 +30,7 @@ test('Freddy sits in the status line and answers /freddy', async ($, on) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.every', () => ({ value: undefined }))
   on('clock.now', () => ({ value: 1_800_000_000_000 }))
+  mock.store(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
   let ui = await $.ui.mount({ ...LINE, surface: 'terminal' })
@@ -61,6 +62,7 @@ test('with one row to spare Freddy shrinks to his face', async ($, on) => {
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('clock.every', () => ({ value: undefined }))
   on('clock.now', () => ({ value: 1_800_000_000_000 }))
+  mock.store(on)
   const ui = await $.ui.mount({ ...LINE, props: { ...LINE.props, maxRows: 1 }, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /=o\.o=/ })).toBeTruthy()
   expect(await ui.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeFalsy()
@@ -86,6 +88,7 @@ test('he knows what a command is about', async () => {
 
 test('he keeps at an activity, and goes back to it after speaking', async ($, on) => {
   const clock = mock.clock(on)
+  mock.store(on)
   on('command.register', () => ({ value: { command: 'freddy' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -111,6 +114,7 @@ test('he keeps at an activity, and goes back to it after speaking', async ($, on
 test('/freddy chat opens his pane, and he answers there', async ($, on) => {
   const asked: string[] = []
   on('clock.now', () => ({ value: 1_800_000_000_000 }))
+  mock.store(on)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('model.complete', (_, e) => {
     asked.push(e.prompt)
@@ -135,6 +139,7 @@ test('/freddy chat opens his pane, and he answers there', async ($, on) => {
 
 test('a click pets him, and three in a row melt him', async ($, on) => {
   mock.clock(on)
+  mock.store(on)
   const isDrawn = async (text: RegExp) => {
     const line = await $.ui.mount({ ...LINE, props: { ...LINE.props, text: 'one\ntwo\nthree\nfour' }, surface: 'terminal' })
     const found = await line.find({ type: 'Text', text })
@@ -167,4 +172,32 @@ test('every pose keeps his width', async () => {
 
 test('no pose is drawn with the paws people misread', async () => {
   for (const pose of POSES) for (let f = 0; f < 90; f++) expect(sprite(pose, f).join('\n')).not.toMatch(/\^ <|> <|>  <|"/)
+})
+
+test('a window joins what he is already doing, and shares what it starts', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const boxed = { action: 'boxed', line: 'x', since: 990_000, until: 1_060_000 }
+  const shared = new Map<string, unknown>([['activity', boxed]])
+  on('store.get', (_, e) => ({ value: shared.get(e.key) }))
+  on('store.set', (_, e) => {
+    shared.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'freddy' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const sees = async (text: RegExp) => {
+    await (await $.ui.mount({ ...LINE, surface: 'terminal' })).unmount()
+    const hint = await $.ui.mount({ ...HINT, surface: 'terminal' })
+    const found = await hint.find({ type: 'Text', text })
+    await hint.unmount()
+    return Boolean(found)
+  }
+  expect(await sees(/\|_______\|/)).toBe(true)
+  expect(shared.get('activity')).toEqual(boxed)
+  await clock.advance(30000)
+  expect(await sees(/\|_______\|/)).toBe(true)
+  await $.command.run({ ...RUN, command: 'freddy', args: 'loaf' })
+  expect(JSON.stringify(shared.get('activity'))).toMatch(/loafing/)
+  expect(await sees(/\(________\)/)).toBe(true)
 })

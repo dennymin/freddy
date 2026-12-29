@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Action, ChatLine, Freddy } from '../types'
+import type { Action, Activity, ChatLine, Freddy } from '../types'
 import { PERSONA, lineFor, topicOf } from './lines'
 import type { Topic } from './lines'
 
@@ -194,25 +194,85 @@ let isFull = false
 // Whether the input holds text, so his bubble keeps off it.
 let isDraft = false
 
-// What he was doing when he spoke up, and how long he had left: he goes back to it.
-let paused: { action: Action; line: string; left: number } | undefined
-const pause = (c: Freddy, now: number) => {
-  if (!isReacting(c.action)) paused = { action: c.action, line: c.line, left: c.until - now }
+// He is one cat in every window: what he is doing is kept in the plugin's store,
+// which all sessions share, and each window draws it from there. Only what he
+// says about a session ('commenting') stays in that session's window.
+const ACTIVITY = 'activity'
+const LAST_ACTIVE = 'lastActive'
+const LONGEST = 600000 // anything further off than this was not written by us
+let known: Activity | undefined // what this window last saw, should the store fail
+
+const asActivity = (value: unknown, now: number): Activity | undefined => {
+  const a = value as Activity | undefined
+  const isOurs = typeof a?.since === 'number' && typeof a.until === 'number' && a.action in FACE && a.until < now + LONGEST
+  return isOurs ? a : undefined
+}
+
+async function draw($: EngineInterface, a: Activity, now: number) {
+  known = a
+  const frame = Math.max(0, Math.floor((now - a.since) / TICK_MS))
+  await update($, cat, (): Freddy => ({ action: a.action, line: a.line, frame, until: a.until }))
+}
+
+// Sets what he does in every window.
+async function act($: EngineInterface, a: Activity, now: number) {
+  await $.store.set(ACTIVITY, a).catch(() => undefined)
+  await draw($, a, now)
+}
+
+async function follow($: EngineInterface) {
+  const now = await $.clock.now()
+  const c = await read($, cat)
+  if (c.action === 'commenting' && now < c.until) {
+    await update($, cat, x => ({ ...x, frame: x.frame + 1 }))
+    return
+  }
+  const seen = asActivity(await $.store.get(ACTIVITY).catch(() => known), now)
+  if (seen !== undefined && now < seen.until) return draw($, seen, now)
+
+  // It is over. The first window to say so picks what is next; the rest follow.
+  const held = await $.store.get(ACTIVITY, { isVersioned: true }).catch(() => undefined)
+  const last = asActivity(held === undefined ? known : held.value, now)
+  if (last !== undefined && now < last.until) return draw($, last, now)
+  const next = await nextActivity($, last, now)
+  if (next === undefined) return
+  const isSet = held === undefined || (await $.store.set(ACTIVITY, next, { ifVersion: held.version }).catch(() => ({ isSet: true }))).isSet
+  if (isSet) await draw($, next, now)
+}
+
+async function nextActivity($: EngineInterface, last: Activity | undefined, now: number): Promise<Activity | undefined> {
+  // After petting he goes back to what he was at.
+  if (last?.back !== undefined && last.back.left > 5000) {
+    return { action: last.back.action, line: last.back.line, since: now, until: now + last.back.left }
+  }
+  const active = Number((await $.store.get(LAST_ACTIVE).catch(() => 0)) ?? 0)
+  const action = last !== undefined && isNap(last.action) ? 'stretching' : choose(now, Math.max(active, stats.lastActive))
+  if (action === 'commenting') {
+    lastRemarkAt = now
+    await update($, cat, (): Freddy => ({ action, line: sessionRemark(now), frame: 0, until: now + 10000 }))
+    return undefined
+  }
+  const span = isNap(action) ? between(120000, 240000) : action === 'stretching' ? 19600 : between(60000, 120000)
+  return { action, line: pick(IDLE[action as keyof typeof IDLE]), since: now, until: now + span }
+}
+
+async function noteActive($: EngineInterface) {
+  stats.lastActive = await $.clock.now()
+  await $.store.set(LAST_ACTIVE, stats.lastActive).catch(() => undefined)
 }
 
 async function say($: EngineInterface, line: string) {
   const now = await $.clock.now()
   if (now - lastRemarkAt < 20000) return
   lastRemarkAt = now
-  pause(await read($, cat), now)
   await update($, cat, (c): Freddy => ({ ...c, action: 'commenting', line, frame: 0, until: now + 12000 }))
 }
 
 const NAPS = ['sleeping', 'dozing'] as const // either one, each time he naps
 const isNap = (a: Action) => a === 'sleeping' || a === 'dozing'
 
-function choose(now: number): Action {
-  const idleMin = (now - stats.lastActive) / 60000
+function choose(now: number, lastActive: number): Action {
+  const idleMin = (now - lastActive) / 60000
   const weights: [Action, number][] = [
     [pick(NAPS), idleMin > 3 ? 5 : isWorking ? 0.5 : 2],
     ['yarn', isWorking ? 1 : 2],
@@ -243,7 +303,7 @@ async function chatWith($: EngineInterface, said: string): Promise<string | unde
     const recent = said.slice(-20)
     const from = recent.findIndex(l => l.who === 'you')
     const c = await read($, cat)
-    const doing = (isReacting(c.action) ? paused?.action : c.action) ?? 'observing'
+    const doing = isReacting(c.action) ? (known?.back?.action ?? 'observing') : c.action
     const r = await $.model.complete({
       model: CHAT_MODEL,
       system:
@@ -271,17 +331,26 @@ async function petHim($: EngineInterface) {
   const now = await $.clock.now()
   pets = now - lastPetAt < 8000 ? pets + 1 : 1
   lastPetAt = now
-  const c = await read($, cat)
-  pause(c, now)
   const isFlop = pets % 6 >= 3
   const action: Action = isFlop ? 'flopped' : 'petted'
-  // Frames run on through a string of pets, so the hearts keep rising.
-  await update($, cat, (x): Freddy => ({
-    action,
-    line: x.action === action && now < x.until - 5000 ? x.line : lineFor(isFlop ? 'puddle' : 'pet'),
-    frame: x.action === action ? x.frame + 1 : 0,
-    until: now + 9000,
-  }))
+  const was = asActivity(await $.store.get(ACTIVITY).catch(() => known), now)
+  const isMore = was?.action === action && now < was.until
+  const back =
+    was === undefined || isReacting(was.action)
+      ? was?.back
+      : { action: was.action, line: was.line, left: was.until - now }
+  await act(
+    $,
+    {
+      action,
+      // Through a string of pets the hearts keep rising and the words stay.
+      line: isMore && now < was.until - 5000 ? was.line : lineFor(isFlop ? 'puddle' : 'pet'),
+      since: isMore ? was.since : now,
+      until: now + 9000,
+      ...(back === undefined ? {} : { back }),
+    },
+    now,
+  )
 }
 
 export const register: Register = on => {
@@ -296,33 +365,14 @@ export const register: Register = on => {
       argumentHint: 'chat [message]',
       immediate: true, // so he can be talked to while Claude works
     })
-    await update($, cat, (c): Freddy => ({ ...c, action: 'observing', line: pick(['Freddy stretches and settles under your prompt.', 'Freddy has arrived. Mrrp!']), until: now + 8000 }))
-
-    $.clock.every(TICK_MS, async () => {
-      const t = await $.clock.now()
-      const c = await read($, cat)
-      if (t < c.until) {
-        await update($, cat, x => ({ ...x, frame: x.frame + 1 }))
-        return
-      }
-      const back = paused
-      paused = undefined
-      if (back !== undefined && back.left > 5000) {
-        await update($, cat, () => ({ action: back.action, line: back.line, frame: 0, until: t + back.left }))
-        return
-      }
-      const action = isNap(c.action) ? 'stretching' : choose(t) // a nap ends in a stretch
-      const line = action === 'commenting' ? sessionRemark(t) : pick(IDLE[action as keyof typeof IDLE])
-      const span = isNap(action) ? between(120000, 240000) : action === 'commenting' ? 10000 : action === 'stretching' ? 19600 : between(60000, 120000)
-      if (action === 'commenting') lastRemarkAt = t
-      await update($, cat, () => ({ action, line, frame: 0, until: t + span }))
-    })
+    await follow($)
+    $.clock.every(TICK_MS, () => follow($))
 
     return next(e)
   })
 
   on('prompt.submit', async ($, e, next) => {
-    stats.lastActive = await $.clock.now()
+    await noteActive($)
     isWorking = true
     if (Math.random() < 0.4) {
       await say($, lineFor('newTask'))
@@ -351,7 +401,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       stats.turns += 1
       isWorking = false
-      stats.lastActive = await $.clock.now()
+      await noteActive($)
       const secs = Math.round(e.durationMs / 1000)
       if (e.isAborted) await say($, lineFor('stopped'))
       else if (secs > 120) await say($, lineFor('slow', { n: secs }))
@@ -363,10 +413,8 @@ export const register: Register = on => {
   on('command.run', { command: 'freddy' }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
     const now = await $.clock.now()
-    if (['talk', 'comment'].includes(arg)) pause(await read($, cat), now)
-    else if (['show', 'sleep', 'yarn', 'play', 'groom', 'watch', 'observe', 'stretch', 'pounce', 'loaf', 'box', 'walk'].includes(arg)) paused = undefined
     const set = (action: Action, line: string, ms: number) =>
-      update($, cat, c => ({ ...c, action, line, frame: 0, until: now + ms }))
+      act($, { action, line, since: now, until: now + ms }, now)
 
     if (/^chat(\s|$)/.test(arg)) {
       const said = e.args.trim().slice(4).trim()
@@ -385,7 +433,6 @@ export const register: Register = on => {
         return { text: 'Freddy wanders off. (/freddy show to call him back)' }
       case 'show':
         await update($, isHidden, () => false)
-        await set('observing', 'Freddy trots back over. Mrrp!', 8000)
         return { text: 'Freddy is back.' }
       case 'pet':
         await petHim($)
@@ -422,7 +469,7 @@ export const register: Register = on => {
       case 'talk':
       case 'comment':
         lastRemarkAt = now
-        await set('commenting', sessionRemark(now), 12000)
+        await update($, cat, (): Freddy => ({ action: 'commenting', line: sessionRemark(now), frame: 0, until: now + 12000 }))
         return { text: 'Freddy has thoughts.' }
       default: {
         const hidden = await read($, isHidden)

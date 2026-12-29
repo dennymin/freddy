@@ -21,6 +21,15 @@ export type Freddy = {
   until: number
 }
 
+// What he is doing in every window, as the store keeps it
+export type Activity = {
+  action: Action
+  line: string
+  since: number
+  until: number
+  back?: { action: Action; line: string; left: number } // what petting broke off
+}
+
 export type ChatLine = { who: 'you' | 'freddy'; text: string }
 
 declare module 'claude-code' {
