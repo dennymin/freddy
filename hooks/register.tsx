@@ -1,25 +1,17 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Action, Activity, ChatLine, Freddy } from '../types'
-import { PERSONA, lineFor, topicOf } from './lines'
+import type { Action, Activity, Freddy } from '../types'
+import { lineFor, topicOf } from './lines'
 import type { Topic } from './lines'
 
 const FUR = '#6e6e6e' // dark grey
-const YOU = '#00A2FF' // the person's name in the chat
 const cat = atom(
   { plugin: 'freddy', key: 'cat' } as const,
   { action: 'observing', frame: 0, line: 'Freddy has arrived.', until: 0 },
   { shape: 'cat-1' },
 )
 const isHidden = atom({ plugin: 'freddy', key: 'isHidden' } as const, false)
-
-// /freddy chat: a pane of its own, so nothing said to him reaches Claude.
-const CHAT = 'freddy-chat'
-const CHAT_MODEL = 'haiku' // each message is one small call on the person's plan
-const CHAT_KEEP = 40
-const chat = atom({ plugin: 'freddy', key: 'chat' } as const, [], { shape: 'chat-1' })
-const isThinking = atom({ plugin: 'freddy', key: 'isThinking' } as const, false)
 
 const TICK_MS = 700
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] as T
@@ -29,6 +21,7 @@ const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
 const W = 13 // his steady width; every sprite row is padded to it
 const FACE_W = 9
 const CAT_ROWS = 3
+const LOW_ROWS = 2 // of him, beside and under the hint line; the rest is in the status line
 const NAME = 'Freddy' // beside his paws, on his bottom row
 const FULL_COLUMNS = 74 // under this the full cat would cover the hint line's text
 const BUBBLE_W = 39 // at most; a longer line wraps
@@ -118,6 +111,52 @@ export function sprite(action: Action, f: number): string[] {
       return pad(['  /\\_/\\', ` ( ${look} )`, f % 4 < 2 ? ' (_____)~' : ' (_____)/'])
     }
   }
+}
+
+// The whole of him with `air` spare rows over his head, for a status line of
+// several lines. He stays on the ground, at the bottom, and plays in the air.
+export function scene(action: Action, f: number, air: number): string[] {
+  const him = sprite(action, f)
+  if (air < 1) return him
+  const sky = Array.from({ length: air }, () => ' '.repeat(W))
+  // `up` counts from the row right over his head.
+  const put = (up: number, at: number, what: string) => {
+    const row = sky[air - up]
+    if (row !== undefined) sky[air - up] = (row.slice(0, at) + what + row.slice(at + what.length)).slice(0, W)
+  }
+  const lifted = (by: number, under: string[]) => [...sky.slice(by), ...him, ...pad(under)]
+  switch (action) {
+    case 'sleeping':
+    case 'dozing': {
+      const up = f % (air + 2) // a z drifts off
+      put(up, 9 + (up % 2), up > 1 ? 'Z' : 'z')
+      break
+    }
+    case 'petted':
+    case 'flopped':
+      put(1 + (f % air), 9 + (f % 2), '♥')
+      break
+    case 'yarn': {
+      const toss = [1, 2, 2, 1][(f % 14) - 10] // now and then the ball goes up
+      if (toss === undefined) break
+      put(Math.min(toss, air), 10, '@')
+      return [...sky, ...him.map(row => row.replace('@', ' '))]
+    }
+    case 'pouncing': {
+      const by = f % 10 === 6 ? 1 : f % 10 === 7 ? Math.min(air, 2) : 0
+      return lifted(by, Array.from({ length: by }, () => ''))
+    }
+    case 'boxed': // one box on another
+      return lifted(1, [' |_______|'])
+    case 'observing': {
+      const at = f % 24 // a fly goes by
+      if (at < 12) put(1 + (at % Math.min(air, 2)), at, '·')
+      break
+    }
+  }
+  // What he says is in a bubble over the status line; this leads down to him.
+  if (isReacting(action)) for (let up = 1; up <= air; up++) put(up, 4, '╎')
+  return [...sky, ...him]
 }
 
 // His fur is one color; what he plays with, and his hearts, are not.
@@ -290,40 +329,6 @@ function choose(now: number, lastActive: number): Action {
   return 'observing'
 }
 
-async function chatWith($: EngineInterface, said: string): Promise<string | undefined> {
-  const text = said.trim()
-  if (text === '' || (await read($, isThinking))) return undefined
-  const add = (line: ChatLine) => update($, chat, list => [...list, line].slice(-CHAT_KEEP))
-  await update($, isThinking, () => true)
-  let reply = 'Mrrp? I lost my train of thought. Try me again?'
-  try {
-    await add({ who: 'you', text })
-    // The first message has to be the person's.
-    const said = await read($, chat)
-    const recent = said.slice(-20)
-    const from = recent.findIndex(l => l.who === 'you')
-    const c = await read($, cat)
-    const doing = isReacting(c.action) ? (known?.back?.action ?? 'observing') : c.action
-    const r = await $.model.complete({
-      model: CHAT_MODEL,
-      system:
-        `${PERSONA}\nRight now you are ${doing}. Claude is ${isWorking ? 'busy working' : 'waiting for the person'}. ` +
-        `This session so far: ${stats.turns} turns, ${stats.edits} file edits, ${stats.fails} failed tool calls.`,
-      prompt: recent.slice(from).map(l => ({
-        role: l.who === 'you' ? ('user' as const) : ('assistant' as const),
-        content: [{ type: 'text' as const, text: l.text }],
-      })),
-      maxTokens: 300,
-      timeoutMs: 30000,
-    })
-    if (r.isAnswered && r.text.trim() !== '') reply = r.text.trim().replace(/\s*\n\s*/g, ' ')
-  } finally {
-    await add({ who: 'freddy', text: reply })
-    await update($, isThinking, () => false)
-  }
-  return reply
-}
-
 // Petting, by a click on him or /freddy pet. Keep at it and he melts.
 let pets = 0
 let lastPetAt = 0
@@ -358,12 +363,10 @@ export const register: Register = on => {
     const now = await $.clock.now()
     stats.startedAt = now
     stats.lastActive = now
-    await update($, isThinking, () => false)
     await $.command.register({
       name: 'freddy',
-      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | chat | hide | show',
-      argumentHint: 'chat [message]',
-      immediate: true, // so he can be talked to while Claude works
+      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | hide | show',
+      immediate: true, // so he answers while Claude works
     })
     await follow($)
     $.clock.every(TICK_MS, () => follow($))
@@ -416,17 +419,6 @@ export const register: Register = on => {
     const set = (action: Action, line: string, ms: number) =>
       act($, { action, line, since: now, until: now + ms }, now)
 
-    if (/^chat(\s|$)/.test(arg)) {
-      const said = e.args.trim().slice(4).trim()
-      const { isPlaced } = await $.ui.open({ id: CHAT, title: 'Freddy', focus: true, closeOnEscape: true, rows: 14 })
-      if (isPlaced) {
-        if (said !== '') await chatWith($, said)
-        return { text: 'Chatting with Freddy. Esc closes it.', isTextDisplayOnly: true }
-      }
-      if (said === '') return { text: 'No room for a chat window here. Try /freddy chat <message>.' }
-      return { text: `Freddy: ${(await chatWith($, said)) ?? 'One thing at a time, please.'}`, isTextDisplayOnly: true }
-    }
-
     switch (arg) {
       case 'hide':
         await update($, isHidden, () => true)
@@ -476,7 +468,7 @@ export const register: Register = on => {
         return {
           text:
             `Freddy is ${hidden ? 'off wandering' : 'here'}. This session: ${stats.turns} turns, ${stats.tools} tool calls, ${stats.edits} edits.\n` +
-            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | chat | hide | show',
+            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | hide | show',
         }
       }
     }
@@ -488,7 +480,7 @@ export const register: Register = on => {
     const { columns, maxRows } = e.props
     const lines = (e.props.text ?? '').trimEnd().split('\n')
     let props = e.props
-    lineRows = lines.length
+    lineRows = Math.max(1, Math.min(lines.length, maxRows))
     const line = await next({ ...e, props })
     if (maxRows < 1 || columns < FACE_W * 2 || (await read($, isHidden))) return line
 
@@ -497,7 +489,10 @@ export const register: Register = on => {
     // Too short or narrow for the full cat, or no fullscreen layout, which cuts
     // his middle row: just his face.
     const isSmall = maxRows < CAT_ROWS || columns < FULL_COLUMNS || e.viewport?.isFullscreen === false
-    const rows = isSmall ? [FACE[c.action].padEnd(FACE_W)] : sprite(c.action, c.frame)
+    const air = lineRows - 1 // rows over his head, as he stands at the bottom
+    const rows = isSmall
+      ? [...Array.from({ length: air }, () => ' '), FACE[c.action].padEnd(FACE_W)]
+      : scene(c.action, c.frame, air)
     const width = isSmall ? FACE_W : W
 
     isFull = !isSmall
@@ -512,11 +507,6 @@ export const register: Register = on => {
           {rows.slice(0, lineRows).map(r => (
             <Text color={FUR}>{pieces(r).map(t => (PROPS[t] === undefined ? t : <Text color={PROPS[t]}>{t}</Text>))}</Text>
           ))}
-          {isFull && lineRows >= CAT_ROWS ? (
-            <Box position="absolute" top={CAT_ROWS - 1} left={-NAME.length - 1} width={NAME.length}>
-              <Text dimColor>{NAME}</Text>
-            </Box>
-          ) : null}
         </Box>
       </Box>
     )
@@ -529,7 +519,7 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') return line
     isDraft = e.props.isDraft
     const c = await read($, cat)
-    const rest = isFull && !(await read($, isHidden)) ? sprite(c.action, c.frame).slice(lineRows) : []
+    const rest = isFull && !(await read($, isHidden)) ? scene(c.action, c.frame, lineRows - 1).slice(-LOW_ROWS) : []
     if (rest.length === 0) return line
     const { Box, Button, Text } = $.ui.resolve(e)
     // The engine's line takes a full row, so he is pulled up one row to sit
@@ -559,46 +549,6 @@ export const register: Register = on => {
     )
   })
 
-  on('ui.render', { component: 'Pane', requestId: CHAT }, async ($, e) => {
-    const { Box, Text, Input } = $.ui.resolve(e)
-    const list = await read($, chat)
-    const thinking = await read($, isThinking)
-    const { bodyColumns, scroll } = e.props
-    // The newest lines that fit, leaving room for the field and the wait.
-    let room = Math.max(3, scroll.bodyRows - 4)
-    const shown: ChatLine[] = []
-    for (const l of [...list].reverse()) {
-      const rows = l.text.split('\n').reduce((n, t) => n + Math.ceil((t.length + 10) / Math.max(10, bodyColumns - 2)), 0)
-      if (shown.length > 0 && rows > room) break
-      room -= rows
-      shown.unshift(l)
-    }
-    return (
-      <Box flexDirection="column">
-        {shown.length === 0 && <Text dimColor>=^.^= Freddy is listening. Say hi!</Text>}
-        {shown.map(l => (
-          <Text>
-            <Text bold color={l.who === 'you' ? YOU : '#FFB74D'}>{l.who === 'you' ? 'You: ' : 'Freddy: '}</Text>
-            {l.text}
-          </Text>
-        ))}
-        {thinking && <Text dimColor>Freddy is thinking...</Text>}
-        <Box marginTop={1}>
-          <Input
-            key={`say-${list.filter(l => l.who === 'you').length}`}
-            label="You"
-            placeholder="Talk to Freddy"
-            submitLabel="send"
-            autoFocus
-            onSubmit={async value => {
-              await chatWith($, value)
-            }}
-          />
-        </Box>
-      </Box>
-    )
-  })
-
   // His speech bubble floats from a cell of width 0, which takes no columns from
   // the input. It stands right on his head, over the input's empty right end;
   // with text in the input, or a line too long for one row, it goes above it.
@@ -611,9 +561,9 @@ export const register: Register = on => {
 
     const isClose = !isDraft && words.length + 4 <= width
     if (!isReacting(c.action) || width < 14 || (!isClose && floatRows < 3)) return next(e)
-    // Rows from the foot of the footer up to the top of his head.
+    // Rows from the foot of the footer up to the top of the status line.
     let footer = lineRows + 1
-    if (isFull && lineRows < CAT_ROWS) footer += Math.max(1, CAT_ROWS - lineRows - 1)
+    if (isFull) footer += 1
     const { Box, Text } = $.ui.resolve(e)
     const bubble = [
       <Box width={width} borderStyle="round" borderColor={FUR} paddingX={1}>

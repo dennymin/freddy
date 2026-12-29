@@ -30,15 +30,11 @@ export type Activity = {
   back?: { action: Action; line: string; left: number } // what petting broke off
 }
 
-export type ChatLine = { who: 'you' | 'freddy'; text: string }
-
 declare module 'claude-code' {
   interface PluginState {
     freddy: {
       cat: Shaped<Freddy>
       isHidden: boolean
-      chat: Shaped<readonly ChatLine[]>
-      isThinking: boolean
     }
   }
 }

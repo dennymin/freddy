@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { FACE, sprite } from './register'
+import { FACE, scene, sprite } from './register'
 import { LINES, MAX_LINE, topicOf } from './lines'
 
 const POSES = Object.keys(FACE) as (keyof typeof FACE)[]
@@ -111,32 +111,6 @@ test('he keeps at an activity, and goes back to it after speaking', async ($, on
   expect(await hasYarn()).toBe(true)
 })
 
-test('/freddy chat opens his pane, and he answers there', async ($, on) => {
-  const asked: string[] = []
-  on('clock.now', () => ({ value: 1_800_000_000_000 }))
-  mock.store(on)
-  on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('model.complete', (_, e) => {
-    asked.push(e.prompt)
-    return { value: { isAnswered: true, text: 'Tuna, please.', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }
-  })
-  const done = await $.command.run({ ...RUN, command: 'freddy', args: 'chat What Would You Like?' })
-  expect(done.isTextDisplayOnly).toBe(true)
-  expect(asked.length).toBe(1)
-  expect(asked[0]).toMatch(/What Would You Like\?/)
-  const ui = await $.ui.mount({
-    plugin: 'freddy',
-    component: 'Pane',
-    requestId: 'freddy-chat',
-    props: { title: 'Freddy', isFocused: true, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} },
-    surface: 'terminal',
-  })
-  expect(await ui.find({ type: 'Text', text: /Tuna, please/ })).toBeTruthy()
-  await ui.input({ key: 'say-1', text: 'And for dessert?' })
-  expect(asked.length).toBe(2)
-  await ui.unmount()
-})
-
 test('a click pets him, and three in a row melt him', async ($, on) => {
   mock.clock(on)
   mock.store(on)
@@ -168,6 +142,33 @@ test('every pose keeps his width', async () => {
       for (const row of rows) expect(`${pose} ${f}: ${[...row].length}`).toBe(`${pose} ${f}: 13`)
     }
   }
+})
+
+test('with a taller status line he stands at the bottom and uses the rest', async () => {
+  for (const pose of POSES) {
+    for (const air of [0, 1, 2, 4]) {
+      for (let f = 0; f < 90; f++) {
+        const rows = scene(pose, f, air)
+        expect(rows.length).toBe(3 + air)
+        for (const row of rows) expect(`${pose} ${f}: ${[...row].length}`).toBe(`${pose} ${f}: 13`)
+        if (pose !== 'boxed' && pose !== 'pouncing' && pose !== 'yarn') expect(rows.slice(air)).toEqual(sprite(pose, f))
+        expect(rows.join('\n')).not.toMatch(/\^ <|> <|>  <|"/)
+      }
+    }
+  }
+})
+
+test('four status rows leave his face and paws beside the hint', async ($, on) => {
+  on('clock.now', () => ({ value: 1_800_000_000_000 }))
+  mock.store(on)
+  const line = await $.ui.mount({ ...LINE, props: { ...LINE.props, text: 'one\ntwo\nthree\nfour' }, surface: 'terminal' })
+  expect(await line.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeTruthy()
+  expect(await line.find({ type: 'Text', text: /\( ...  ?\)/ })).toBeFalsy()
+  await line.unmount()
+  const hint = await $.ui.mount({ ...HINT, surface: 'terminal' })
+  expect(await hint.find({ type: 'Text', text: /\( ... \)/ })).toBeTruthy()
+  expect(await hint.find({ type: 'Text', text: /\(_____\)/ })).toBeTruthy()
+  await hint.unmount()
 })
 
 test('no pose is drawn with the paws people misread', async () => {

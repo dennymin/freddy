@@ -27,4 +27,4 @@ claude plugin update freddy@freddy
 
 `/freddy` with `pet`, `sleep`, `yarn`, `groom`, `watch`, `stretch`, `pounce`, `loaf`, `box`, `walk`, `talk`, `hide` or `show`.
 
-`/freddy chat [message]` opens a chat with him. Each message is a small Haiku call on your plan; everything else he says is canned.
+Everything he says is canned, so he uses none of your plan.
