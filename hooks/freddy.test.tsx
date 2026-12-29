@@ -33,6 +33,8 @@ test('Freddy sits in the status line and answers /freddy', async ($, on) => {
   mock.store(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
 
+  // He starts at random, and some poses leave his top row empty.
+  await $.command.run({ ...RUN, command: 'freddy', args: 'watch' })
   let ui = await $.ui.mount({ ...LINE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeTruthy()
   await ui.unmount()
@@ -169,6 +171,12 @@ test('four status rows leave his face and paws beside the hint', async ($, on) =
   expect(await hint.find({ type: 'Text', text: /\( ... \)/ })).toBeTruthy()
   expect(await hint.find({ type: 'Text', text: /\(_____\)/ })).toBeTruthy()
   await hint.unmount()
+})
+
+test('the red dot is before his face, not behind his tail', async () => {
+  for (let f = 0; f < 90; f++) {
+    for (const row of sprite('pouncing', f)) if (row.includes('•')) expect(row).toMatch(/^ ?• *(\(|\/\/)/)
+  }
 })
 
 test('no pose is drawn with the paws people misread', async () => {

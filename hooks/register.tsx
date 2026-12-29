@@ -48,10 +48,11 @@ export function sprite(action: Action, f: number): string[] {
     }
     case 'pouncing': {
       const at = f % 10
-      const dot = ['•', ' •'][f % 2]
-      if (at < 6) return pad(['', at % 2 ? '  /\\_/\\__/' : '  /\\_/\\__\\', ` ( O.O )_) ${dot}`]) // wiggling
-      if (at < 8) return pad(['   /\\_/\\__/', '  ( >w< )_)', '   //   \\\\ •']) // in the air
-      return pad(['', '  /\\_/\\__~', at === 8 ? ' ( ^.^ )_)•' : ' ( o.o )_)?'])
+      // His tail is on the right, so the dot is on the left, before his face.
+      const dot = ['•', ' •'][f % 2]?.padEnd(4)
+      if (at < 6) return pad(['', at % 2 ? '     /\\_/\\__/' : '     /\\_/\\__\\', `${dot}( O.O )_)`]) // wiggling
+      if (at < 8) return pad(['   /\\_/\\__/', '  ( >w< )_)', '• //   \\\\']) // in the air
+      return pad(['', '  /\\_/\\__~', at === 8 ? '•( ^.^ )_)' : '?( o.o )_)'])
     }
     case 'loafing': {
       const eyes = f % 8 < 5 ? '-.-' : 'o.o'
