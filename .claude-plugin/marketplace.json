@@ -1,0 +1,12 @@
+{
+  "name": "freddy",
+  "owner": {
+    "name": "dennymin"
+  },
+  "plugins": [
+    {
+      "name": "freddy",
+      "source": "./"
+    }
+  ]
+}
