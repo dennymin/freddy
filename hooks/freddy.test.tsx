@@ -133,7 +133,7 @@ test('/freddy chat opens his pane, and he answers there', async ($, on) => {
   await ui.unmount()
 })
 
-test('a click pets him, and three in a row roll him over', async ($, on) => {
+test('a click pets him, and three in a row melt him', async ($, on) => {
   mock.clock(on)
   const isDrawn = async (text: RegExp) => {
     const line = await $.ui.mount({ ...LINE, props: { ...LINE.props, text: 'one\ntwo\nthree\nfour' }, surface: 'terminal' })
@@ -151,7 +151,7 @@ test('a click pets him, and three in a row roll him over', async ($, on) => {
   await bubble.unmount()
   await ui.press({ key: 'pet-1' })
   await ui.press({ key: 'pet-0' })
-  expect(await ui.find({ type: 'Text', text: /\\\/ \\\// })).toBeTruthy()
+  expect(await ui.find({ type: 'Text', text: /\(_________\)/ })).toBeTruthy()
   await ui.unmount()
 })
 
@@ -163,4 +163,8 @@ test('every pose keeps his width', async () => {
       for (const row of rows) expect(`${pose} ${f}: ${[...row].length}`).toBe(`${pose} ${f}: 13`)
     }
   }
+})
+
+test('no pose is drawn with the paws people misread', async () => {
+  for (const pose of POSES) for (let f = 0; f < 90; f++) expect(sprite(pose, f).join('\n')).not.toMatch(/\^ <|> <|>  <|"/)
 })

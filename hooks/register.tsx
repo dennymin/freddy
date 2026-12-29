@@ -44,14 +44,14 @@ export function sprite(action: Action, f: number): string[] {
     }
     case 'dozing': {
       const z = ['z', 'zZ', 'zZz', ' Zz', '  z', ''][f % 6]
-      return pad([`  /\\_/\\  ${z}`, ' ( -.- )', ' (")_(")~'])
+      return pad([`  /\\_/\\  ${z}`, ' ( -.- )', ' (_____)~'])
     }
     case 'stretching': {
       const at = f % 14
-      if (at < 2) return pad(['  /\\_/\\', ' ( -O- )', '  > ^ <  ~']) // a yawn
-      if (at < 7) return pad([at % 2 ? '         __/' : '         __|', ' /\\_/\\__/  )', '( -w- )_ ||']) // front paws out
-      if (at < 11) return pad(['  /\\_/\\ __ ~', ' ( >.< )  \\/', '   || || ||']) // back arched
-      return pad(['  /\\_/\\', ' ( ^.^ )', '  > ^ <  ~'])
+      if (at < 2) return pad(['  /\\_/\\', ' ( -o- )', ' (_____)~']) // a yawn
+      if (at < 7) return pad([at % 2 ? '         ___~' : '         ___/', ' /\\_/\\__/   |', '( -w- )__|__|']) // front paws out
+      if (at < 11) return pad(['  /\\_/\\ ___~', ' ( -.- )   \\', '   ||     ||']) // back arched
+      return pad(['  /\\_/\\', ' ( ^.^ )', ' (_____)~'])
     }
     case 'pouncing': {
       const at = f % 10
@@ -84,19 +84,19 @@ export function sprite(action: Action, f: number): string[] {
       return pad([
         `${lean}  /\\_/\\`.padEnd(10) + (heart === 2 ? '♥' : heart === 0 ? ' ♥' : ''),
         `${lean} ( ${eyes} )`.padEnd(10) + (heart === 1 ? '♥' : ''),
-        ' (")_(")'.padEnd(9) + (f % 2 ? '~' : ' ~') + (heart === 0 ? '♥' : ''),
+        ' (_____)' + (f % 2 ? '~' : ' ~') + (heart === 0 ? '♥' : ''),
       ])
     }
-    case 'flopped': // on his back: paws up, ears down
+    case 'flopped': // melted into a puddle
       return pad([
-        (f % 2 ? '   n n  n n' : '   u n  n u').padEnd(12) + (f % 3 === 0 ? '♥' : ''),
-        f % 4 < 3 ? ' ( ^w^ )___)' : ' ( >w< )___)',
-        '  \\/ \\/   ' + (f % 2 ? '~' : '~~') + (f % 3 === 1 ? '♥' : ''),
+        '  /\\_/\\'.padEnd(f % 2 ? 10 : 11) + (f % 3 === 2 ? '' : '♥'),
+        (f % 4 < 3 ? ' ( ^w^ )___' : ' ( -w- )___') + (f % 3 === 2 ? ' ♥' : ''),
+        ' (_________)' + (f % 2 ? '~' : '/'),
       ])
     case 'yarn': {
       const path = [9, 10, 11, 12, 11, 10]
       const at = path[f % path.length] ?? 9
-      const paw = f % 2 === 0 ? ' / >  <\\' : ' /> < \\ '
+      const paw = f % 2 === 0 ? ' (_____)' : ' (_____/'
       const ball = ' '.repeat(at) + '@'
       return pad(['  /\\_/\\', f % 3 === 0 ? ' ( O.O )' : ' ( ^.^ )', (paw + ball.slice(paw.length)).slice(0, W)])
     }
@@ -105,17 +105,17 @@ export function sprite(action: Action, f: number): string[] {
       return pad([
         '  /\\_/\\ ' + (f % 4 === 1 ? ' *' : ''),
         licking ? ' ( -w- )/' : ' ( ^.- )_',
-        ' (")_(")',
+        ' (_____)',
       ])
     }
     case 'commenting': {
       const talking = f % 2 === 0
-      return pad(['  /\\_/\\', talking ? ' ( ^o^ )' : ' ( ^.^ )', '  > ^ <  ~'])
+      return pad(['  /\\_/\\', talking ? ' ( ^o^ )' : ' ( ^.^ )', ' (_____)~'])
     }
     case 'observing':
     default: {
       const look = blink ? '-.-' : ['o.o', 'o.o', 'o.o', '°.°', 'o.o'][f % 5]
-      return pad(['  /\\_/\\', ` ( ${look} )`, f % 4 < 2 ? '  > ^ <  ~' : '  > ^ <   ~'])
+      return pad(['  /\\_/\\', ` ( ${look} )`, f % 4 < 2 ? ' (_____)~' : ' (_____)/'])
     }
   }
 }
@@ -264,7 +264,7 @@ async function chatWith($: EngineInterface, said: string): Promise<string | unde
   return reply
 }
 
-// Petting, by a click on him or /freddy pet. Keep at it and he rolls over.
+// Petting, by a click on him or /freddy pet. Keep at it and he melts.
 let pets = 0
 let lastPetAt = 0
 async function petHim($: EngineInterface) {
@@ -278,7 +278,7 @@ async function petHim($: EngineInterface) {
   // Frames run on through a string of pets, so the hearts keep rising.
   await update($, cat, (x): Freddy => ({
     action,
-    line: x.action === action && now < x.until - 5000 ? x.line : lineFor(isFlop ? 'belly' : 'pet'),
+    line: x.action === action && now < x.until - 5000 ? x.line : lineFor(isFlop ? 'puddle' : 'pet'),
     frame: x.action === action ? x.frame + 1 : 0,
     until: now + 9000,
   }))

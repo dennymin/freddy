@@ -86,19 +86,19 @@ export const LINES = {
   pet: [
     'Purrrrrrr...',
     '*headbutts your hand*',
-    'Yes. More. Behind the ears.',
+    'Behind the ears, please.',
     '*kneads the status bar*',
     'You may continue.',
-    'A little to the left. Perfect.',
-    '*leans in so hard he tips over*',
+    'Chin scratches are also accepted.',
+    'Best human. Top three, at least.',
   ],
-  // Petted three times in a row, he rolls over
-  belly: [
-    'Fine. Belly. Five seconds.',
-    'You have unlocked: the belly.',
-    'This is a trap. A soft trap.',
-    '*happy wiggling*',
-    'Do not stop. Do not ever stop.',
+  // Petted three times in a row, he melts
+  puddle: [
+    'I am a puddle now.',
+    'Bones? Never had any.',
+    '*melts into the status bar*',
+    'Cats are a liquid. Look it up.',
+    'Purr engine at maximum.',
   ],
 } as const satisfies Record<string, readonly string[]>
 
