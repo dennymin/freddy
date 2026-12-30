@@ -1,6 +1,6 @@
 {
   "name": "freddy",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "description": "Freddy, a cat who lives at the bottom right, under your prompt: naps, plays, comments on the session, and likes to be petted",
   "types": "./types/index.d.ts"
 }

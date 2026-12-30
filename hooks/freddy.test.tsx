@@ -270,3 +270,11 @@ test('his back keeps still while he sleeps', async () => {
   const backs = new Set(Array.from({ length: 48 }, (_, f) => sprite('sleeping', f).slice(1, 3).join('|')))
   expect(backs.size).toBe(1)
 })
+
+test('the window has birds by day and the moon by night, and keeps its width', async () => {
+  const all = (night: boolean) => Array.from({ length: 72 }, (_, f) => sprite('gazing', f, night))
+  for (const rows of [...all(false), ...all(true)]) expect(rows.map(r => [...r].length)).toEqual([13, 13, 13, 13])
+  const [day, night] = [all(false).flat().join(''), all(true).flat().join('')]
+  expect([/☼/, /v/, /☾/].map(x => x.test(day))).toEqual([true, true, false])
+  expect([/☼/, /v/, /☾/].map(x => x.test(night))).toEqual([false, false, true])
+})

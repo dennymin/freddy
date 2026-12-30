@@ -10,6 +10,7 @@ export type Action =
   | 'pouncing'
   | 'loafing'
   | 'eating'
+  | 'gazing' // out of the window
   | 'boxed'
   | 'walking'
   | 'petted'

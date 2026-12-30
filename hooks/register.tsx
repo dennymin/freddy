@@ -34,7 +34,7 @@ const pad = (rows: string[]) => rows.map(r => r.padEnd(W))
 const sitting = (face: string, { ears = '', cheek = '', side = '', feet = '(_______)~' } = {}) =>
   pad([`  /\\_/\\${ears}`, ` ( ${face} )${cheek}`, ` /     \\${side}`, feet])
 
-export function sprite(action: Action, f: number): string[] {
+export function sprite(action: Action, f: number, night = false): string[] {
   switch (action) {
     case 'sleeping': {
       // Curled up with his head on the ground and his back behind it. He keeps
@@ -82,6 +82,22 @@ export function sprite(action: Action, f: number): string[] {
       if (chew === 0) return pad(['   /\\_/\\', `  ( >o< )${fish[bite]}`, ' /     \\', feet])
       return sitting(chew === 2 ? '-~-' : '-w-', { side: ` ${fish[bite + 1]}`, feet })
     }
+    case 'gazing': {
+      // On the sill, before the window: a bird by day, the moon and stars by night
+      const at = f % 24
+      const bird = at >= 6 && at < 14 ? 11 - Math.floor((at - 6) / 2) : 0 // its column, coming nearer
+      const upper = night ? '  ☾  ' : '   ☼ '
+      const lower = night
+        ? [' ✦ ·', ' · ✦', ' ✦ ✦'][Math.floor(f / 3) % 3]
+        : bird === 0 ? '    ' : (' '.repeat(bird - 8) + (f % 2 ? 'v' : '-')).padEnd(4)
+      const eyes = bird > 9 ? '°.°' : bird > 0 ? 'O.O' : f % 9 === 0 ? '-.-' : at >= 14 && at < 17 && !night ? '^.^' : 'o.o'
+      return [
+        '┌───────────┐',
+        `│ /\\_/\\${upper}│`,
+        `│( ${eyes} )${lower}│`,
+        `└(_____)${f % 8 < 4 ? '~' : '-'}───┘`,
+      ]
+    }
     case 'walking':
       return pad([
         f % 2 ? ' /\\_/\\      ~' : ' /\\_/\\      /',
@@ -125,10 +141,13 @@ export function sprite(action: Action, f: number): string[] {
   }
 }
 
+// Whether it is dark out, by this computer's clock, for the window.
+let isNight = false
+
 // The whole of him with `air` spare rows over his head, for a status line of
 // several lines. He stays on the ground, at the bottom, and plays in the air.
-export function scene(action: Action, f: number, air: number): string[] {
-  const him = sprite(action, f)
+export function scene(action: Action, f: number, air: number, night = isNight): string[] {
+  const him = sprite(action, f, night)
   if (air < 1) return him
   const sky = Array.from({ length: air }, () => ' '.repeat(W))
   // `up` counts from the row right over his head.
@@ -173,9 +192,9 @@ export function scene(action: Action, f: number, air: number): string[] {
 }
 
 // His fur is one color; what he plays with, his hearts and his box are not.
-const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D' }
-const CARDBOARD = '#C68642'
-const pieces = (row: string) => row.split(/([♥•@]|╰─+╯|[┌┐└┘─│╱]+|[<>]+(?= *$))/).filter(t => t !== '')
+const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D', '☼': '#FFD54F', '☾': '#FFD54F', '✦': '#FFF59D' }
+const CARDBOARD = '#C68642' // and the window's wood
+const pieces = (row: string) => row.split(/([♥•@☼☾✦]|╰─+╯|[┌┐└┘─│╱]+|[<>]+(?= *$))/).filter(t => t !== '')
 const colorOf = (piece: string) => {
   if (piece.startsWith('╰')) return '#4FC3F7' // his bowl
   if (/^[<>]+$/.test(piece)) return '#FF8A65' // the fish
@@ -191,6 +210,7 @@ const IDLE: Record<Exclude<Action, 'commenting' | 'petted' | 'flopped'>, readonl
   pouncing: ['Freddy has found the red dot.'],
   loafing: ['Freddy is a loaf.'],
   eating: ['Freddy is having his fish.'],
+  gazing: ['Freddy is watching the world go by.'],
   boxed: ['Freddy fits. Freddy sits.'],
   walking: ['Freddy is on patrol.'],
   sleeping: [
@@ -277,6 +297,8 @@ const asActivity = (value: unknown, now: number): Activity | undefined => {
 // A tick may be under way as he starts to speak, so what it draws gives way to that.
 async function draw($: EngineInterface, a: Activity, now: number, isTick = false) {
   known = a
+  const hour = new Date(now).getHours()
+  isNight = hour >= 19 || hour < 6
   const frame = Math.max(0, Math.floor((now - a.since) / TICK_MS))
   await update($, cat, (c): Freddy =>
     isTick && c.action === 'commenting' && now < c.until ? c : { action: a.action, line: a.line, frame, until: a.until },
@@ -349,6 +371,7 @@ function choose(now: number, lastActive: number): Action {
     ['observing', isWorking ? 4 : 1.5],
     ['loafing', isWorking ? 2 : 1.5],
     ['boxed', 1.5],
+    ['gazing', 1.5],
     ['eating', 1.5],
     ['pouncing', isWorking ? 1 : 1.5],
     ['walking', 1],
@@ -396,7 +419,7 @@ export const register: Register = on => {
     stats.lastActive = now
     await $.command.register({
       name: 'freddy',
-      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | walk | talk | hide | show',
+      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | window | walk | talk | hide | show',
       immediate: true, // so he answers while Claude works
     })
     await follow($)
@@ -490,6 +513,10 @@ export const register: Register = on => {
       case 'feed':
         await set('eating', pick(IDLE.eating), 90000)
         return { text: 'You put down a fish. Freddy comes running.' }
+      case 'window':
+      case 'gaze':
+        await set('gazing', pick(IDLE.gazing), 90000)
+        return { text: 'Freddy hops up on the windowsill.' }
       case 'walk':
         await set('walking', pick(IDLE.walking), 90000)
         return { text: 'Freddy goes on patrol.' }
@@ -503,7 +530,7 @@ export const register: Register = on => {
         return {
           text:
             `Freddy is ${hidden ? 'off wandering' : 'here'}. This session: ${stats.turns} turns, ${stats.tools} tool calls, ${stats.edits} edits.\n` +
-            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | walk | talk | hide | show',
+            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | window | walk | talk | hide | show',
         }
       }
     }
@@ -633,6 +660,7 @@ export const FACE: Record<Action, string> = {
   pouncing: '=O.O= •',
   loafing: '=-.-=',
   eating: '=^w^= ><>',
+  gazing: '=o.o= │☼│',
   boxed: '[=o.o=]',
   walking: '=o.o= ~',
   petted: '=^w^= ♥',
