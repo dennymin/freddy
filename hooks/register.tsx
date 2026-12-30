@@ -25,7 +25,9 @@ const LOW_ROWS = 2 // of him, beside and under the hint line; the rest is in the
 const NAME = 'Freddy' // beside his paws, on his bottom row
 const FULL_COLUMNS = 74 // under this the full cat would cover the hint line's text
 const BUBBLE_W = 39 // at most; a longer line wraps
-const BOX_FLOOR = ' └─────────┘'
+// The box is seen from its front left: he stands in its open top, the side to the right.
+const BOX_FLOOR = ' └───────┘╱'
+const BOX_FRONT = ' ┌───────┐ │'
 const pad = (rows: string[]) => rows.map(r => r.padEnd(W))
 
 export function sprite(action: Action, f: number): string[] {
@@ -61,9 +63,9 @@ export function sprite(action: Action, f: number): string[] {
     }
     case 'boxed': {
       const at = f % 16
-      if (at < 4) return pad(['', ' ┌──/\\_/\\──┐', BOX_FLOOR]) // only his ears
+      if (at < 4) return pad(['', '  ╱─/\\_/\\─╱│', BOX_FLOOR]) // only his ears
       const eyes = at < 6 ? 'O.O' : at % 5 === 0 ? '-.-' : at < 11 ? 'o.o' : '^.^'
-      return pad(['    /\\_/\\', ` ┌─( ${eyes} )─┐`, BOX_FLOOR])
+      return pad(['    /\\_/\\', `  ╱( ${eyes} )╱│`, BOX_FLOOR])
     }
     case 'walking':
       return pad([
@@ -149,7 +151,7 @@ export function scene(action: Action, f: number, air: number): string[] {
       return lifted(by, Array.from({ length: by }, () => ''))
     }
     case 'boxed': // a deeper box, with one floor
-      return [...sky.slice(1), ...him.slice(0, -1), ...pad([' │         │', BOX_FLOOR])]
+      return [...sky.slice(1), ...him.slice(0, -1), ...pad([BOX_FRONT, BOX_FLOOR])]
     case 'observing': {
       const at = f % 24 // a fly goes by
       if (at < 12) put(1 + (at % Math.min(air, 2)), at, '·')
@@ -164,8 +166,8 @@ export function scene(action: Action, f: number, air: number): string[] {
 // His fur is one color; what he plays with, his hearts and his box are not.
 const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D' }
 const CARDBOARD = '#C68642'
-const pieces = (row: string) => row.split(/([♥•@]|[┌┐└┘─│]+)/).filter(t => t !== '')
-const colorOf = (piece: string) => PROPS[piece] ?? (/^[┌┐└┘─│]/.test(piece) ? CARDBOARD : undefined)
+const pieces = (row: string) => row.split(/([♥•@]|[┌┐└┘─│╱]+)/).filter(t => t !== '')
+const colorOf = (piece: string) => PROPS[piece] ?? (/^[┌┐└┘─│╱]/.test(piece) ? CARDBOARD : undefined)
 
 // ── What he says when nothing in particular is happening ─────────────────────
 const isReacting = (a: Action): a is 'commenting' | 'petted' | 'flopped' =>
