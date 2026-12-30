@@ -23,6 +23,7 @@ const FACE_W = 9
 const CAT_ROWS = 4
 const MIN_ROWS = 3 // with fewer to spare for the status line, he is just his face
 const NAME = 'Freddy' // beside his paws, on his bottom row
+const EDGE = 2 // the footer's own margin, at the right
 const FULL_COLUMNS = 74 // under this the full cat would cover the hint line's text
 const BUBBLE_W = 39 // at most; a longer line wraps
 // The box is seen from its front left: he stands in its open top, the side to the right.
@@ -47,8 +48,8 @@ export function sprite(action: Action, f: number, night = false): string[] {
     case 'stretching': {
       const at = f % 14
       if (at < 2) return sitting('-o-') // a yawn
-      if (at < 7) return pad([at % 2 ? '          __~' : '          __/', '  /\\_/\\__/  \\', ' ( -w- )    |', '  \\_\\_    |_|']) // front paws out
-      if (at < 11) return pad(['        ___ ~', '  /\\_/\\/   \\/', ' ( -.- )    |', '    ||     ||']) // back arched
+      if (at < 7) return pad([at % 2 ? '          __~' : '          __/', '  /\\_/\\__/  \\', ' ( -w- )    |', '  \\_\\_____|_|']) // front paws out
+      if (at < 11) return pad(['        ___ ~', '  /\\_/\\/   \\/', ' ( -.- )    |', '    ||_____||']) // back arched
       return sitting('^.^')
     }
     case 'pouncing': {
@@ -266,10 +267,11 @@ function sessionRemark(now: number): string {
 
 let isWorking = false
 
-// What the status line last drew, so the hint line draws the rest of him.
+// Where the status line last left room for him; he floats over it (cat.tsx).
 let lineRows = 1
 let isFull = false
-// How many of his rows are beside and under the hint line; the rest are in the
+let hasRoom = false
+// How many of his rows are beside and under the hint line; the rest are beside the
 // status line. A short status line leaves more, which stretches the footer.
 let lowRows = 2
 // The status line's first line, "<model> | <rest>", while the button shows it.
@@ -544,91 +546,87 @@ export const register: Register = on => {
     let props = e.props
     lineRows = Math.max(1, Math.min(lines.length, maxRows))
     const line = await next({ ...e, props })
-    if (maxRows < 1 || columns < FACE_W * 2 || (await read($, isHidden))) return line
+    hasRoom = maxRows > 0 && columns >= FACE_W * 2
+    // Too short or narrow for the full cat: just his face.
+    isFull = maxRows >= MIN_ROWS && columns >= FULL_COLUMNS && e.viewport?.isFullscreen !== false
+    lowRows = Math.max(2, CAT_ROWS - lineRows)
+    if (!hasRoom || (await read($, isHidden))) return line
 
+    // Nothing floats outside the fullscreen layout, so there his face is drawn here.
     const { Box, Text } = $.ui.resolve(e)
     const c = await read($, cat)
-    // Too short or narrow for the full cat, or no fullscreen layout, which cuts
-    // his middle row: just his face.
-    const isSmall = maxRows < MIN_ROWS || columns < FULL_COLUMNS || e.viewport?.isFullscreen === false
-    lowRows = Math.max(2, CAT_ROWS - lineRows)
-    const air = lineRows + lowRows - CAT_ROWS // rows over his head, as he stands at the bottom
-    const rows = isSmall
-      ? [...Array.from({ length: lineRows - 1 }, () => ' '), FACE[c.action].padEnd(FACE_W)]
-      : scene(c.action, c.frame, air)
-    const width = isSmall ? FACE_W : W
-
-    isFull = !isSmall
-
-    // Each slot clips to its own rows, so the full cat is drawn in slices: these
-    // rows of him here, the rest beside and under the hint line.
     return (
       <Box flexDirection="row">
         {line}
         <Box flexGrow={1} />
-        <Box width={width} flexShrink={0} marginLeft={1} flexDirection="column">
-          {rows.slice(0, lineRows).map(r => (
-            <Text color={FUR}>{pieces(r).map(t => (colorOf(t) === undefined ? t : <Text color={colorOf(t)}>{t}</Text>))}</Text>
-          ))}
+        <Box width={isFull ? W : FACE_W} flexShrink={0} marginLeft={1} flexDirection="column" justifyContent="flex-end">
+          {e.viewport?.isFullscreen === false ? (
+            <Text color={FUR}>{pieces(FACE[c.action].padEnd(FACE_W)).map(t => <Text color={colorOf(t) ?? FUR}>{t}</Text>)}</Text>
+          ) : null}
         </Box>
       </Box>
     )
   })
 
-  // Beside and under the hint line: the rest of the full cat, so the person's
-  // lines stay together right under the input.
+  // Under the hint line: the rows he needs, and his name beside his feet.
   on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
     const line = await next(e)
     if (e.surface !== 'terminal') return line
     isDraft = e.props.isDraft
-    const c = await read($, cat)
-    const rest = isFull && !(await read($, isHidden)) ? scene(c.action, c.frame, lineRows + lowRows - CAT_ROWS).slice(-lowRows) : []
-    if (rest.length === 0) return line
-    let below = Math.max(1, rest.length - 1) // rows under the engine's line
+    const isHere = isFull && !(await read($, isHidden))
+    if (!isHere) return line
+    let below = isHere ? lowRows - 1 : 1 // rows under the engine's line
     const { Box, Button, Text } = $.ui.resolve(e)
-    // The engine's line takes a full row, so he is pulled up one row to sit
-    // beside it. The row he hangs from needs a height, or he is not drawn.
     return (
       <Box flexDirection="column">
         {line}
         <Box flexDirection="row" height={below}>
           <Box flexGrow={1} />
-          {rest.length === 0 ? null : (
-            <Box width={W} flexShrink={0}>
-              <Box position="absolute" top={-1} left={0} width={W} flexDirection="column">
-                {/* The rows of him that take clicks: the status line has no buttons. */}
-                {rest.map((r, n) => (
-                  <Button key={`pet-${n}`} plain onPress={() => petHim($)}>
-                    <Text color={FUR}>{pieces(r).map(t => (colorOf(t) === undefined ? t : <Text color={colorOf(t)}>{t}</Text>))}</Text>
-                  </Button>
-                ))}
-              </Box>
-              <Box position="absolute" top={rest.length - 2} left={-NAME.length - 1} width={NAME.length}>
-                <Text dimColor>{NAME}</Text>
-              </Box>
+          {isHere ? (
+            <Box width={NAME.length} marginRight={W + 1} marginTop={lowRows - 2} flexShrink={0}>
+              <Text dimColor>{NAME}</Text>
             </Box>
-          )}
+          ) : null}
         </Box>
       </Box>
     )
   })
 
-  // His speech bubble floats from a cell of width 0, which takes no columns from
-  // the input. It stands right on his head, over the input's empty right end;
+  on('ui.message', async ($, e, next) => {
+    if (e.element === 'freddy' && e.data === 'pet') await petHim($)
+    return next(e)
+  })
+
+  // He and his speech bubble float from a cell of width 0, which takes no columns from
+  // the input. The bubble stands right on his head, over the input's empty right end;
   // with text in the input, or a line too long for one row, it goes above it.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
     const { floatRows, floatColumns } = e.props
     const c = await read($, cat)
     const words = c.line.replace(/^"|"$/g, '')
     const width = Math.min(words.length + 4, BUBBLE_W, floatColumns - 1)
-    if (e.surface !== 'terminal' || (await read($, isHidden))) return next(e)
+    if (e.surface !== 'terminal' || !hasRoom || floatColumns < W + EDGE || (await read($, isHidden))) return next(e)
+
+    const { Box, Client, Text } = $.ui.resolve(e)
+    let below = isFull ? lowRows - 1 : 0 // rows under the hint line
+    const air = isFull ? lineRows + lowRows - CAT_ROWS : 0
+    const rows = isFull ? scene(c.action, c.frame, air) : [FACE[c.action].padEnd(FACE_W)]
+    const him = (
+      <Box position="absolute" bottom={isFull ? below + 1 - lowRows : below + 1} right={EDGE} width={isFull ? W : FACE_W} height={rows.length}>
+        <Client
+          key="freddy"
+          module="./cat.tsx"
+          props={{ rows: rows.map(row => pieces(row).map(t => [t, colorOf(t) ?? FUR])), solidFrom: air }}
+          width={isFull ? W : FACE_W}
+          height={rows.length}
+        />
+      </Box>
+    )
 
     const isClose = !isDraft && words.length + 4 <= width
-    if (!isReacting(c.action) || width < 14 || (!isClose && floatRows < 3)) return next(e)
+    if (!isReacting(c.action) || width < 14 || (!isClose && floatRows < 3)) return <Box width={0}>{him}</Box>
     // Rows from the foot of the footer up to the top of the status line.
-    let footer = lineRows + 1
-    if (isFull) footer += lowRows - 1
-    const { Box, Text } = $.ui.resolve(e)
+    const footer = lineRows + 1 + below
     const bubble = [
       <Box width={width} borderStyle="round" borderColor={FUR} paddingX={1}>
         <Text italic>{words}</Text>
@@ -640,6 +638,7 @@ export const register: Register = on => {
     ]
     return (
       <Box width={0}>
+        {him}
         {isClose ? (
           <Box position="absolute" bottom={footer} right={0} width={width} flexDirection="column">
             {bubble}
