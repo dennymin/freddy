@@ -217,7 +217,7 @@ test('a window joins what he is already doing, and shares what it starts', async
   expect(await sees(/└─+┘/)).toBe(true)
   await $.command.run({ ...RUN, command: 'freddy', args: 'loaf' })
   expect(JSON.stringify(shared.get('activity-2'))).toMatch(/loafing/)
-  expect(await sees(/\(_________\)/)).toBe(true)
+  expect(await sees(/\(________\)/)).toBe(true)
 })
 
 test('an activity only a newer window knows is left alone', async ($, on) => {
@@ -277,4 +277,8 @@ test('the window has birds by day and the moon by night, and keeps its width', a
   const [day, night] = [all(false).flat().join(''), all(true).flat().join('')]
   expect([/☼/, /v/, /☾/].map(x => x.test(day))).toEqual([true, true, false])
   expect([/☼/, /v/, /☾/].map(x => x.test(night))).toEqual([false, false, true])
+})
+
+test('he loafs on a table', async () => {
+  for (let f = 0; f < 16; f++) expect(sprite('loafing', f)[3]).toMatch(/^ ┬─+┬ $/)
 })

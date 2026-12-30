@@ -62,8 +62,8 @@ export function sprite(action: Action, f: number, night = false): string[] {
       if (at < 8) return pad(['   /\\_/\\  ~', '  ( >w< )_/', '  (      )', '• //   \\\\']) // in the air
       return pad(['  /\\_/\\    ~', at === 8 ? '•( ^.^ )__/' : '?( o.o )__/', ' (       )', '  \\/   \\/'])
     }
-    case 'loafing':
-      return pad(['  /\\_/\\', ` ( ${f % 8 < 5 ? '-.-' : 'o.o'} )___`, ' |         |', f % 4 < 2 ? ' (_________)' : ' (_________)~'])
+    case 'loafing': // low enough to leave a row for the table he is on
+      return pad(['  /\\_/\\', ` ( ${f % 8 < 5 ? '-.-' : 'o.o'} )__`, f % 4 < 2 ? ' (________)' : ' (________)~', ' ┬─────────┬'])
     case 'boxed': {
       const at = f % 16
       if (at < 4) return pad(['', '  ╱─/\\_/\\─╱│', BOX_FRONT, BOX_FLOOR]) // only his ears
@@ -193,12 +193,12 @@ export function scene(action: Action, f: number, air: number, night = isNight): 
 
 // His fur is one color; what he plays with, his hearts and his box are not.
 const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D', '☼': '#FFD54F', '☾': '#FFD54F', '✦': '#FFF59D' }
-const CARDBOARD = '#C68642' // and the window's wood
-const pieces = (row: string) => row.split(/([♥•@☼☾✦]|╰─+╯|[┌┐└┘─│╱]+|[<>]+(?= *$))/).filter(t => t !== '')
+const CARDBOARD = '#C68642' // and the wood of the window and the table
+const pieces = (row: string) => row.split(/([♥•@☼☾✦]|╰─+╯|[┌┐└┘─│╱┬]+|[<>]+(?= *$))/).filter(t => t !== '')
 const colorOf = (piece: string) => {
   if (piece.startsWith('╰')) return '#4FC3F7' // his bowl
   if (/^[<>]+$/.test(piece)) return '#FF8A65' // the fish
-  return PROPS[piece] ?? (/^[┌┐└┘─│╱]/.test(piece) ? CARDBOARD : undefined)
+  return PROPS[piece] ?? (/^[┌┐└┘─│╱┬]/.test(piece) ? CARDBOARD : undefined)
 }
 
 // ── What he says when nothing in particular is happening ─────────────────────
