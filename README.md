@@ -23,6 +23,6 @@ claude plugin update freddy@freddy
 
 ## Commands
 
-`/freddy` with `pet`, `sleep`, `yarn`, `groom`, `watch`, `stretch`, `pounce`, `loaf`, `box`, `walk`, `talk`, `hide` or `show`.
+`/freddy` with `pet`, `sleep`, `yarn`, `groom`, `watch`, `stretch`, `pounce`, `loaf`, `box`, `eat`, `walk`, `talk`, `hide` or `show`.
 
 Everything he says is canned, so he uses none of your plan.

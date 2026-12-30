@@ -17,11 +17,11 @@ const TICK_MS = 700
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] as T
 const between = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
 
-// ── Sprites: three rows each, every row padded to the same width ──────────────
+// ── Sprites: four rows each, every row padded to the same width ──────────────
 const W = 13 // his steady width; every sprite row is padded to it
 const FACE_W = 9
-const CAT_ROWS = 3
-const LOW_ROWS = 2 // of him, beside and under the hint line; the rest is in the status line
+const CAT_ROWS = 4
+const MIN_ROWS = 3 // with fewer to spare for the status line, he is just his face
 const NAME = 'Freddy' // beside his paws, on his bottom row
 const FULL_COLUMNS = 74 // under this the full cat would cover the hint line's text
 const BUBBLE_W = 39 // at most; a longer line wraps
@@ -30,89 +30,97 @@ const BOX_FLOOR = ' └───────┘╱'
 const BOX_FRONT = ' ┌───────┐ │'
 const pad = (rows: string[]) => rows.map(r => r.padEnd(W))
 
+// Sitting up, as in most poses: his face, what is beside his chest, his feet.
+const sitting = (face: string, { ears = '', cheek = '', side = '', feet = '(_______)~' } = {}) =>
+  pad([`  /\\_/\\${ears}`, ` ( ${face} )${cheek}`, ` /     \\${side}`, feet])
+
 export function sprite(action: Action, f: number): string[] {
-  const blink = f % 9 === 0
   switch (action) {
     case 'sleeping': {
-      // Curled up, his side rising and falling
-      const z = ['z', ' z', '  Z', ' Zz', '  z', ''][f % 6]
-      return pad([`        ${z}`, f % 6 < 3 ? '  /\\_/\\___' : '  /\\_/\\---', ' ( -.- )__)~'])
+      // Curled up with his head on the ground and his back behind it. He keeps
+      // still: a row is too much for a breath. Only his tail twitches, rarely.
+      const z = ['z', ' z', 'Z', 'zZ', ' z', ''][f % 6]
+      return pad([`           ${z}`, '  /\\_/\\.--.', ' ( -.- )   )', `  \\_______/${f % 16 === 15 ? '-' : '~'}`])
     }
-    case 'dozing': {
-      const z = ['z', 'zZ', 'zZz', ' Zz', '  z', ''][f % 6]
-      return pad([`  /\\_/\\  ${z}`, ' ( -.- )', ' (_____)~'])
-    }
+    case 'dozing':
+      return sitting('-.-', { ears: `  ${['z', 'zZ', 'zZz', ' Zz', '  z', ''][f % 6]}` })
     case 'stretching': {
       const at = f % 14
-      if (at < 2) return pad(['  /\\_/\\', ' ( -o- )', ' (_____)~']) // a yawn
-      if (at < 7) return pad([at % 2 ? '         ___~' : '         ___/', ' /\\_/\\__/   |', '( -w- )__|__|']) // front paws out
-      if (at < 11) return pad(['  /\\_/\\ ___~', ' ( -.- )   \\', '   ||     ||']) // back arched
-      return pad(['  /\\_/\\', ' ( ^.^ )', ' (_____)~'])
+      if (at < 2) return sitting('-o-') // a yawn
+      if (at < 7) return pad([at % 2 ? '          __~' : '          __/', '  /\\_/\\__/  \\', ' ( -w- )    |', '  \\_\\_    |_|']) // front paws out
+      if (at < 11) return pad(['        ___ ~', '  /\\_/\\/   \\/', ' ( -.- )    |', '    ||     ||']) // back arched
+      return sitting('^.^')
     }
     case 'pouncing': {
       const at = f % 10
       // His tail is on the right, so the dot is on the left, before his face.
       const dot = ['•', ' •'][f % 2]?.padEnd(4)
-      if (at < 6) return pad(['', at % 2 ? '     /\\_/\\__/' : '     /\\_/\\__\\', `${dot}( O.O )_)`]) // wiggling
-      if (at < 8) return pad(['   /\\_/\\__/', '  ( >w< )_)', '• //   \\\\']) // in the air
-      return pad(['', '  /\\_/\\__~', at === 8 ? '•( ^.^ )_)' : '?( o.o )_)'])
+      if (at < 6) {
+        const [tail, legs] = at % 2 ? ['/', '\\/  \\/'] : ['~', '||  ||']
+        return pad([`     /\\_/\\  ${tail}`, `${dot}( O.O )_/`, '    (      )', `     ${legs}`]) // wiggling
+      }
+      if (at < 8) return pad(['   /\\_/\\  ~', '  ( >w< )_/', '  (      )', '• //   \\\\']) // in the air
+      return pad(['  /\\_/\\    ~', at === 8 ? '•( ^.^ )__/' : '?( o.o )__/', ' (       )', '  \\/   \\/'])
     }
-    case 'loafing': {
-      const eyes = f % 8 < 5 ? '-.-' : 'o.o'
-      return pad(['  /\\_/\\', ` ( ${eyes} )__`, f % 4 < 2 ? ' (________)' : ' (________)~'])
-    }
+    case 'loafing':
+      return pad(['  /\\_/\\', ` ( ${f % 8 < 5 ? '-.-' : 'o.o'} )___`, ' |         |', f % 4 < 2 ? ' (_________)' : ' (_________)~'])
     case 'boxed': {
       const at = f % 16
-      if (at < 4) return pad(['', '  ╱─/\\_/\\─╱│', BOX_FLOOR]) // only his ears
+      if (at < 4) return pad(['', '  ╱─/\\_/\\─╱│', BOX_FRONT, BOX_FLOOR]) // only his ears
       const eyes = at < 6 ? 'O.O' : at % 5 === 0 ? '-.-' : at < 11 ? 'o.o' : '^.^'
-      return pad(['    /\\_/\\', `  ╱( ${eyes} )╱│`, BOX_FLOOR])
+      return pad(['    /\\_/\\', `  ╱( ${eyes} )╱│`, BOX_FRONT, BOX_FLOOR])
+    }
+    case 'eating': {
+      // A fish in his bowl, gone in three bites
+      const at = f % 20
+      const fish = ['><>', ' <>', '  >', '']
+      const feet = '(_______)╰──╯'
+      if (at < 2) return sitting('O.O', { side: ` ${fish[0]}`, feet })
+      if (at >= 14) return sitting(at % 3 === 0 ? '^u^' : '^.^', { feet })
+      const bite = Math.floor((at - 2) / 4)
+      const chew = (at - 2) % 4
+      if (chew === 0) return pad(['   /\\_/\\', `  ( >o< )${fish[bite]}`, ' /     \\', feet])
+      return sitting(chew === 2 ? '-~-' : '-w-', { side: ` ${fish[bite + 1]}`, feet })
     }
     case 'walking':
       return pad([
-        f % 2 ? '  /\\_/\\    ~' : '  /\\_/\\    /',
-        ' ( o.o )__/',
-        f % 2 ? '  /\\   /\\' : '  ||   ||',
+        f % 2 ? ' /\\_/\\      ~' : ' /\\_/\\      /',
+        '( o.o )____/',
+        ' |         |',
+        f % 2 ? '  ||_____||' : '  /\\_____/\\',
       ])
     case 'petted': {
       // Leaning into the hand, hearts drifting up
       const lean = f % 4 < 2 ? '' : ' '
-      const eyes = f % 6 < 4 ? '^w^' : '-w-'
-      const heart = f % 3
+      const heart = f % 4
       return pad([
-        `${lean}  /\\_/\\`.padEnd(10) + (heart === 2 ? '♥' : heart === 0 ? ' ♥' : ''),
-        `${lean} ( ${eyes} )`.padEnd(10) + (heart === 1 ? '♥' : ''),
-        ' (_____)' + (f % 2 ? '~' : ' ~') + (heart === 0 ? '♥' : ''),
+        `${lean}  /\\_/\\`.padEnd(10) + (heart === 3 ? '♥' : heart === 0 ? ' ♥' : ''),
+        `${lean} ( ${f % 6 < 4 ? '^w^' : '-w-'} )`.padEnd(10) + (heart === 2 ? '♥' : ''),
+        ' /     \\'.padEnd(10) + (heart === 1 ? ' ♥' : ''),
+        `(_______)${f % 2 ? '~' : '/'}${heart === 0 ? ' ♥' : ''}`,
       ])
     }
     case 'flopped': // melted into a puddle
       return pad([
+        f % 3 === 2 ? ' '.repeat(10) + '♥' : '',
         '  /\\_/\\'.padEnd(f % 2 ? 10 : 11) + (f % 3 === 2 ? '' : '♥'),
         (f % 4 < 3 ? ' ( ^w^ )___' : ' ( -w- )___') + (f % 3 === 2 ? ' ♥' : ''),
         ' (_________)' + (f % 2 ? '~' : '/'),
       ])
     case 'yarn': {
-      const path = [9, 10, 11, 12, 11, 10]
-      const at = path[f % path.length] ?? 9
-      const paw = f % 2 === 0 ? ' (_____)' : ' (_____/'
-      const ball = ' '.repeat(at) + '@'
-      return pad(['  /\\_/\\', f % 3 === 0 ? ' ( O.O )' : ' ( ^.^ )', (paw + ball.slice(paw.length)).slice(0, W)])
+      const at = [10, 11, 12, 12, 11, 10][f % 6] ?? 10
+      return sitting(f % 3 === 0 ? 'O.O' : '^.^', { feet: (f % 2 === 0 ? '(_______)' : '(_______/').padEnd(at) + '@' })
     }
-    case 'grooming': {
-      const licking = f % 2 === 0
-      return pad([
-        '  /\\_/\\ ' + (f % 4 === 1 ? ' *' : ''),
-        licking ? ' ( -w- )/' : ' ( ^.- )_',
-        ' (_____)',
-      ])
-    }
-    case 'commenting': {
-      const talking = f % 2 === 0
-      return pad(['  /\\_/\\', talking ? ' ( ^o^ )' : ' ( ^.^ )', ' (_____)~'])
-    }
+    case 'grooming':
+      return f % 2 === 0
+        ? pad(['  /\\_/\\', ' ( -w- )/', ' /     /', '(_______)'])
+        : sitting('^.-', { ears: f % 4 === 1 ? '  *' : '', cheek: '_', feet: '(_______)' })
+    case 'commenting':
+      return sitting(f % 2 === 0 ? '^o^' : '^.^')
     case 'observing':
     default: {
-      const look = blink ? '-.-' : ['o.o', 'o.o', 'o.o', '°.°', 'o.o'][f % 5]
-      return pad(['  /\\_/\\', ` ( ${look} )`, f % 4 < 2 ? ' (_____)~' : ' (_____)/'])
+      const look = f % 9 === 0 ? '-.-' : ['o.o', 'o.o', 'o.o', '°.°', 'o.o'][f % 5]
+      return sitting(look ?? 'o.o', { feet: f % 4 < 2 ? '(_______)~' : '(_______)/' })
     }
   }
 }
@@ -150,8 +158,9 @@ export function scene(action: Action, f: number, air: number): string[] {
       const by = f % 10 === 6 ? 1 : f % 10 === 7 ? Math.min(air, 2) : 0
       return lifted(by, Array.from({ length: by }, () => ''))
     }
-    case 'boxed': // a deeper box, with one floor
-      return [...sky.slice(1), ...him.slice(0, -1), ...pad([BOX_FRONT, BOX_FLOOR])]
+    case 'eating':
+      if (f % 20 >= 14) put(1 + (f % air), 9 + (f % 2), '♥') // it was good
+      break
     case 'observing': {
       const at = f % 24 // a fly goes by
       if (at < 12) put(1 + (at % Math.min(air, 2)), at, '·')
@@ -166,8 +175,12 @@ export function scene(action: Action, f: number, air: number): string[] {
 // His fur is one color; what he plays with, his hearts and his box are not.
 const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D' }
 const CARDBOARD = '#C68642'
-const pieces = (row: string) => row.split(/([♥•@]|[┌┐└┘─│╱]+)/).filter(t => t !== '')
-const colorOf = (piece: string) => PROPS[piece] ?? (/^[┌┐└┘─│╱]/.test(piece) ? CARDBOARD : undefined)
+const pieces = (row: string) => row.split(/([♥•@]|╰─+╯|[┌┐└┘─│╱]+|[<>]+(?= *$))/).filter(t => t !== '')
+const colorOf = (piece: string) => {
+  if (piece.startsWith('╰')) return '#4FC3F7' // his bowl
+  if (/^[<>]+$/.test(piece)) return '#FF8A65' // the fish
+  return PROPS[piece] ?? (/^[┌┐└┘─│╱]/.test(piece) ? CARDBOARD : undefined)
+}
 
 // ── What he says when nothing in particular is happening ─────────────────────
 const isReacting = (a: Action): a is 'commenting' | 'petted' | 'flopped' =>
@@ -177,6 +190,7 @@ const IDLE: Record<Exclude<Action, 'commenting' | 'petted' | 'flopped'>, readonl
   stretching: ['Freddy stretches. All of him.'],
   pouncing: ['Freddy has found the red dot.'],
   loafing: ['Freddy is a loaf.'],
+  eating: ['Freddy is having his fish.'],
   boxed: ['Freddy fits. Freddy sits.'],
   walking: ['Freddy is on patrol.'],
   sleeping: [
@@ -235,6 +249,9 @@ let isWorking = false
 // What the status line last drew, so the hint line draws the rest of him.
 let lineRows = 1
 let isFull = false
+// How many of his rows are beside and under the hint line; the rest are in the
+// status line. A short status line leaves more, which stretches the footer.
+let lowRows = 2
 // The status line's first line, "<model> | <rest>", while the button shows it.
 // Whether the input holds text, so his bubble keeps off it.
 let isDraft = false
@@ -242,21 +259,28 @@ let isDraft = false
 // He is one cat in every window: what he is doing is kept in the plugin's store,
 // which all sessions share, and each window draws it from there. Only what he
 // says about a session ('commenting') stays in that session's window.
-const ACTIVITY = 'activity'
+// Not 'activity': windows still on 0.6.3 or older write over a pose they do not know there.
+const ACTIVITY = 'activity-2'
 const LAST_ACTIVE = 'lastActive'
 const LONGEST = 600000 // anything further off than this was not written by us
 let known: Activity | undefined // what this window last saw, should the store fail
 
 const asActivity = (value: unknown, now: number): Activity | undefined => {
   const a = value as Activity | undefined
-  const isOurs = typeof a?.since === 'number' && typeof a.until === 'number' && a.action in FACE && a.until < now + LONGEST
-  return isOurs ? a : undefined
+  const isOurs = typeof a?.since === 'number' && typeof a.until === 'number' && a.until < now + LONGEST
+  if (a === undefined || !isOurs) return undefined
+  // A window with a newer Freddy may have him at something this one cannot draw:
+  // let it be, and sit, as writing over it would end it in every window.
+  return a.action in FACE ? a : { ...a, action: 'observing' }
 }
 
-async function draw($: EngineInterface, a: Activity, now: number) {
+// A tick may be under way as he starts to speak, so what it draws gives way to that.
+async function draw($: EngineInterface, a: Activity, now: number, isTick = false) {
   known = a
   const frame = Math.max(0, Math.floor((now - a.since) / TICK_MS))
-  await update($, cat, (): Freddy => ({ action: a.action, line: a.line, frame, until: a.until }))
+  await update($, cat, (c): Freddy =>
+    isTick && c.action === 'commenting' && now < c.until ? c : { action: a.action, line: a.line, frame, until: a.until },
+  )
 }
 
 // Sets what he does in every window.
@@ -273,16 +297,16 @@ async function follow($: EngineInterface) {
     return
   }
   const seen = asActivity(await $.store.get(ACTIVITY).catch(() => known), now)
-  if (seen !== undefined && now < seen.until) return draw($, seen, now)
+  if (seen !== undefined && now < seen.until) return draw($, seen, now, true)
 
   // It is over. The first window to say so picks what is next; the rest follow.
   const held = await $.store.get(ACTIVITY, { isVersioned: true }).catch(() => undefined)
   const last = asActivity(held === undefined ? known : held.value, now)
-  if (last !== undefined && now < last.until) return draw($, last, now)
+  if (last !== undefined && now < last.until) return draw($, last, now, true)
   const next = await nextActivity($, last, now)
   if (next === undefined) return
   const isSet = held === undefined || (await $.store.set(ACTIVITY, next, { ifVersion: held.version }).catch(() => ({ isSet: true }))).isSet
-  if (isSet) await draw($, next, now)
+  if (isSet) await draw($, next, now, true)
 }
 
 async function nextActivity($: EngineInterface, last: Activity | undefined, now: number): Promise<Activity | undefined> {
@@ -325,6 +349,7 @@ function choose(now: number, lastActive: number): Action {
     ['observing', isWorking ? 4 : 1.5],
     ['loafing', isWorking ? 2 : 1.5],
     ['boxed', 1.5],
+    ['eating', 1.5],
     ['pouncing', isWorking ? 1 : 1.5],
     ['walking', 1],
     ['stretching', 0.7],
@@ -371,7 +396,7 @@ export const register: Register = on => {
     stats.lastActive = now
     await $.command.register({
       name: 'freddy',
-      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | hide | show',
+      description: 'Freddy the cat: pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | walk | talk | hide | show',
       immediate: true, // so he answers while Claude works
     })
     await follow($)
@@ -461,6 +486,10 @@ export const register: Register = on => {
       case 'box':
         await set('boxed', pick(IDLE.boxed), 90000)
         return { text: 'Freddy climbs into a box.' }
+      case 'eat':
+      case 'feed':
+        await set('eating', pick(IDLE.eating), 90000)
+        return { text: 'You put down a fish. Freddy comes running.' }
       case 'walk':
         await set('walking', pick(IDLE.walking), 90000)
         return { text: 'Freddy goes on patrol.' }
@@ -474,7 +503,7 @@ export const register: Register = on => {
         return {
           text:
             `Freddy is ${hidden ? 'off wandering' : 'here'}. This session: ${stats.turns} turns, ${stats.tools} tool calls, ${stats.edits} edits.\n` +
-            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | walk | talk | hide | show',
+            'Try /freddy pet | sleep | yarn | groom | watch | stretch | pounce | loaf | box | eat | walk | talk | hide | show',
         }
       }
     }
@@ -494,10 +523,11 @@ export const register: Register = on => {
     const c = await read($, cat)
     // Too short or narrow for the full cat, or no fullscreen layout, which cuts
     // his middle row: just his face.
-    const isSmall = maxRows < CAT_ROWS || columns < FULL_COLUMNS || e.viewport?.isFullscreen === false
-    const air = lineRows - 1 // rows over his head, as he stands at the bottom
+    const isSmall = maxRows < MIN_ROWS || columns < FULL_COLUMNS || e.viewport?.isFullscreen === false
+    lowRows = Math.max(2, CAT_ROWS - lineRows)
+    const air = lineRows + lowRows - CAT_ROWS // rows over his head, as he stands at the bottom
     const rows = isSmall
-      ? [...Array.from({ length: air }, () => ' '), FACE[c.action].padEnd(FACE_W)]
+      ? [...Array.from({ length: lineRows - 1 }, () => ' '), FACE[c.action].padEnd(FACE_W)]
       : scene(c.action, c.frame, air)
     const width = isSmall ? FACE_W : W
 
@@ -525,15 +555,16 @@ export const register: Register = on => {
     if (e.surface !== 'terminal') return line
     isDraft = e.props.isDraft
     const c = await read($, cat)
-    const rest = isFull && !(await read($, isHidden)) ? scene(c.action, c.frame, lineRows - 1).slice(-LOW_ROWS) : []
+    const rest = isFull && !(await read($, isHidden)) ? scene(c.action, c.frame, lineRows + lowRows - CAT_ROWS).slice(-lowRows) : []
     if (rest.length === 0) return line
+    let below = Math.max(1, rest.length - 1) // rows under the engine's line
     const { Box, Button, Text } = $.ui.resolve(e)
     // The engine's line takes a full row, so he is pulled up one row to sit
     // beside it. The row he hangs from needs a height, or he is not drawn.
     return (
       <Box flexDirection="column">
         {line}
-        <Box flexDirection="row" height={Math.max(1, rest.length - 1)}>
+        <Box flexDirection="row" height={below}>
           <Box flexGrow={1} />
           {rest.length === 0 ? null : (
             <Box width={W} flexShrink={0}>
@@ -569,7 +600,7 @@ export const register: Register = on => {
     if (!isReacting(c.action) || width < 14 || (!isClose && floatRows < 3)) return next(e)
     // Rows from the foot of the footer up to the top of the status line.
     let footer = lineRows + 1
-    if (isFull) footer += 1
+    if (isFull) footer += lowRows - 1
     const { Box, Text } = $.ui.resolve(e)
     const bubble = [
       <Box width={width} borderStyle="round" borderColor={FUR} paddingX={1}>
@@ -601,6 +632,7 @@ export const FACE: Record<Action, string> = {
   stretching: '=-O-=',
   pouncing: '=O.O= •',
   loafing: '=-.-=',
+  eating: '=^w^= ><>',
   boxed: '[=o.o=]',
   walking: '=o.o= ~',
   petted: '=^w^= ♥',

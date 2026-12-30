@@ -140,7 +140,7 @@ test('every pose keeps his width', async () => {
   for (const pose of POSES) {
     for (let f = 0; f < 90; f++) {
       const rows = sprite(pose, f)
-      expect(rows.length).toBe(3)
+      expect(rows.length).toBe(4)
       for (const row of rows) expect(`${pose} ${f}: ${[...row].length}`).toBe(`${pose} ${f}: 13`)
     }
   }
@@ -151,26 +151,29 @@ test('with a taller status line he stands at the bottom and uses the rest', asyn
     for (const air of [0, 1, 2, 4]) {
       for (let f = 0; f < 90; f++) {
         const rows = scene(pose, f, air)
-        expect(rows.length).toBe(3 + air)
+        expect(rows.length).toBe(4 + air)
         for (const row of rows) expect(`${pose} ${f}: ${[...row].length}`).toBe(`${pose} ${f}: 13`)
-        if (pose !== 'boxed' && pose !== 'pouncing' && pose !== 'yarn') expect(rows.slice(air)).toEqual(sprite(pose, f))
+        if (pose !== 'pouncing' && pose !== 'yarn') expect(rows.slice(air)).toEqual(sprite(pose, f))
         expect(rows.join('\n')).not.toMatch(/\^ <|> <|>  <|"/)
       }
     }
   }
 })
 
-test('four status rows leave his face and paws beside the hint', async ($, on) => {
+test('he is four rows tall under a status line of any height', async ($, on) => {
   on('clock.now', () => ({ value: 1_800_000_000_000 }))
   mock.store(on)
-  const line = await $.ui.mount({ ...LINE, props: { ...LINE.props, text: 'one\ntwo\nthree\nfour' }, surface: 'terminal' })
-  expect(await line.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeTruthy()
-  expect(await line.find({ type: 'Text', text: /\( ...  ?\)/ })).toBeFalsy()
-  await line.unmount()
-  const hint = await $.ui.mount({ ...HINT, surface: 'terminal' })
-  expect(await hint.find({ type: 'Text', text: /\( ... \)/ })).toBeTruthy()
-  expect(await hint.find({ type: 'Text', text: /\(_____\)/ })).toBeTruthy()
-  await hint.unmount()
+  // How many status lines there are, and whether his face is drawn beside the hint.
+  for (const [text, isFaceLow] of [['one', true], ['one\ntwo\nthree\nfour', false]] as const) {
+    const line = await $.ui.mount({ ...LINE, props: { ...LINE.props, text }, surface: 'terminal' })
+    expect(await line.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeTruthy()
+    expect(Boolean(await line.find({ type: 'Text', text: /\( ... \)/ }))).toBe(!isFaceLow)
+    await line.unmount()
+    const hint = await $.ui.mount({ ...HINT, surface: 'terminal' })
+    expect(Boolean(await hint.find({ type: 'Text', text: /\( ... \)/ }))).toBe(isFaceLow)
+    expect(await hint.find({ type: 'Text', text: /\(_______\)/ })).toBeTruthy()
+    await hint.unmount()
+  }
 })
 
 test('the red dot is before his face, not behind his tail', async () => {
@@ -192,7 +195,7 @@ test('no pose is drawn with the paws people misread', async () => {
 test('a window joins what he is already doing, and shares what it starts', async ($, on) => {
   const clock = mock.clock(on, { now: 1_000_000 })
   const boxed = { action: 'boxed', line: 'x', since: 990_000, until: 1_060_000 }
-  const shared = new Map<string, unknown>([['activity', boxed]])
+  const shared = new Map<string, unknown>([['activity-2', boxed]])
   on('store.get', (_, e) => ({ value: shared.get(e.key) }))
   on('store.set', (_, e) => {
     shared.set(e.key, e.value)
@@ -209,10 +212,61 @@ test('a window joins what he is already doing, and shares what it starts', async
     return Boolean(found)
   }
   expect(await sees(/└─+┘/)).toBe(true)
-  expect(shared.get('activity')).toEqual(boxed)
+  expect(shared.get('activity-2')).toEqual(boxed)
   await clock.advance(30000)
   expect(await sees(/└─+┘/)).toBe(true)
   await $.command.run({ ...RUN, command: 'freddy', args: 'loaf' })
-  expect(JSON.stringify(shared.get('activity'))).toMatch(/loafing/)
-  expect(await sees(/\(________\)/)).toBe(true)
+  expect(JSON.stringify(shared.get('activity-2'))).toMatch(/loafing/)
+  expect(await sees(/\(_________\)/)).toBe(true)
+})
+
+test('an activity only a newer window knows is left alone', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const newer = { action: 'surfing', line: 'x', since: 990_000, until: 1_060_000 }
+  const shared = new Map<string, unknown>([['activity-2', newer]])
+  on('store.get', (_, e) => ({ value: shared.get(e.key) }))
+  on('store.set', (_, e) => {
+    shared.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'freddy' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.advance(30000)
+  expect(shared.get('activity-2')).toEqual(newer)
+  const line = await $.ui.mount({ ...LINE, surface: 'terminal' })
+  expect(await line.find({ type: 'Text', text: /\/\\_\/\\/ })).toBeTruthy()
+  await line.unmount()
+})
+
+test('he eats the fish in three bites, and the bowl stays', async () => {
+  const fish = (f: number) => (/[<>]+(?= *$)/.exec(sprite('eating', f)[2] ?? '') ?? [''])[0]
+  expect([0, 3, 7, 11, 15].map(fish)).toEqual(['><>', '<>', '>', '', ''])
+  for (let f = 0; f < 40; f++) expect(sprite('eating', f)[3]).toMatch(/╰──╯/)
+})
+
+test('a tick under way does not cut off what he starts to say', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const shared = new Map<string, unknown>([['activity-2', { action: 'loafing', line: 'x', since: 990_000, until: 1_060_000 }]])
+  let speak: (() => Promise<unknown>) | undefined
+  on('store.get', async (_, e) => {
+    const go = speak
+    speak = undefined
+    await go?.() // he is told to talk while the tick reads the store
+    return { value: shared.get(e.key) }
+  })
+  on('store.set', () => ({ value: undefined }))
+  on('command.register', () => ({ value: { command: 'freddy' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  speak = () => $.command.run({ ...RUN, command: 'freddy', args: 'talk' })
+  await clock.advance(700)
+  const bubble = await $.ui.mount({ ...BUBBLE, surface: 'terminal' })
+  expect(await bubble.find({ type: 'Text', text: /▼/ })).toBeTruthy()
+  await bubble.unmount()
+})
+
+test('his back keeps still while he sleeps', async () => {
+  const backs = new Set(Array.from({ length: 48 }, (_, f) => sprite('sleeping', f).slice(1, 3).join('|')))
+  expect(backs.size).toBe(1)
 })

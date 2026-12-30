@@ -9,6 +9,7 @@ export type Action =
   | 'stretching'
   | 'pouncing'
   | 'loafing'
+  | 'eating'
   | 'boxed'
   | 'walking'
   | 'petted'
