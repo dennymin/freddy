@@ -179,6 +179,12 @@ test('the red dot is before his face, not behind his tail', async () => {
   }
 })
 
+test('his box has one floor at any height', async () => {
+  for (const air of [0, 1, 2, 3]) {
+    for (let f = 0; f < 32; f++) expect(scene('boxed', f, air).filter(r => /└─+┘/.test(r)).length).toBe(1)
+  }
+})
+
 test('no pose is drawn with the paws people misread', async () => {
   for (const pose of POSES) for (let f = 0; f < 90; f++) expect(sprite(pose, f).join('\n')).not.toMatch(/\^ <|> <|>  <|"/)
 })
@@ -202,10 +208,10 @@ test('a window joins what he is already doing, and shares what it starts', async
     await hint.unmount()
     return Boolean(found)
   }
-  expect(await sees(/\|_______\|/)).toBe(true)
+  expect(await sees(/└─+┘/)).toBe(true)
   expect(shared.get('activity')).toEqual(boxed)
   await clock.advance(30000)
-  expect(await sees(/\|_______\|/)).toBe(true)
+  expect(await sees(/└─+┘/)).toBe(true)
   await $.command.run({ ...RUN, command: 'freddy', args: 'loaf' })
   expect(JSON.stringify(shared.get('activity'))).toMatch(/loafing/)
   expect(await sees(/\(________\)/)).toBe(true)

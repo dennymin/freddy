@@ -25,6 +25,7 @@ const LOW_ROWS = 2 // of him, beside and under the hint line; the rest is in the
 const NAME = 'Freddy' // beside his paws, on his bottom row
 const FULL_COLUMNS = 74 // under this the full cat would cover the hint line's text
 const BUBBLE_W = 39 // at most; a longer line wraps
+const BOX_FLOOR = ' └─────────┘'
 const pad = (rows: string[]) => rows.map(r => r.padEnd(W))
 
 export function sprite(action: Action, f: number): string[] {
@@ -60,9 +61,9 @@ export function sprite(action: Action, f: number): string[] {
     }
     case 'boxed': {
       const at = f % 16
-      if (at < 4) return pad(['', '  _/\\_/\\_', ' |_______|']) // only his ears
+      if (at < 4) return pad(['', ' ┌──/\\_/\\──┐', BOX_FLOOR]) // only his ears
       const eyes = at < 6 ? 'O.O' : at % 5 === 0 ? '-.-' : at < 11 ? 'o.o' : '^.^'
-      return pad(['   /\\_/\\', ` _( ${eyes} )_`, ' |_______|'])
+      return pad(['    /\\_/\\', ` ┌─( ${eyes} )─┐`, BOX_FLOOR])
     }
     case 'walking':
       return pad([
@@ -147,8 +148,8 @@ export function scene(action: Action, f: number, air: number): string[] {
       const by = f % 10 === 6 ? 1 : f % 10 === 7 ? Math.min(air, 2) : 0
       return lifted(by, Array.from({ length: by }, () => ''))
     }
-    case 'boxed': // one box on another
-      return lifted(1, [' |_______|'])
+    case 'boxed': // a deeper box, with one floor
+      return [...sky.slice(1), ...him.slice(0, -1), ...pad([' │         │', BOX_FLOOR])]
     case 'observing': {
       const at = f % 24 // a fly goes by
       if (at < 12) put(1 + (at % Math.min(air, 2)), at, '·')
@@ -160,9 +161,11 @@ export function scene(action: Action, f: number, air: number): string[] {
   return [...sky, ...him]
 }
 
-// His fur is one color; what he plays with, and his hearts, are not.
+// His fur is one color; what he plays with, his hearts and his box are not.
 const PROPS: Record<string, string> = { '♥': '#FF5C8A', '•': '#FF1744', '@': '#FFB74D' }
-const pieces = (row: string) => row.split(/([♥•@])/).filter(t => t !== '')
+const CARDBOARD = '#C68642'
+const pieces = (row: string) => row.split(/([♥•@]|[┌┐└┘─│]+)/).filter(t => t !== '')
+const colorOf = (piece: string) => PROPS[piece] ?? (/^[┌┐└┘─│]/.test(piece) ? CARDBOARD : undefined)
 
 // ── What he says when nothing in particular is happening ─────────────────────
 const isReacting = (a: Action): a is 'commenting' | 'petted' | 'flopped' =>
@@ -506,7 +509,7 @@ export const register: Register = on => {
         <Box flexGrow={1} />
         <Box width={width} flexShrink={0} marginLeft={1} flexDirection="column">
           {rows.slice(0, lineRows).map(r => (
-            <Text color={FUR}>{pieces(r).map(t => (PROPS[t] === undefined ? t : <Text color={PROPS[t]}>{t}</Text>))}</Text>
+            <Text color={FUR}>{pieces(r).map(t => (colorOf(t) === undefined ? t : <Text color={colorOf(t)}>{t}</Text>))}</Text>
           ))}
         </Box>
       </Box>
@@ -536,7 +539,7 @@ export const register: Register = on => {
                 {/* The rows of him that take clicks: the status line has no buttons. */}
                 {rest.map((r, n) => (
                   <Button key={`pet-${n}`} plain onPress={() => petHim($)}>
-                    <Text color={FUR}>{pieces(r).map(t => (PROPS[t] === undefined ? t : <Text color={PROPS[t]}>{t}</Text>))}</Text>
+                    <Text color={FUR}>{pieces(r).map(t => (colorOf(t) === undefined ? t : <Text color={colorOf(t)}>{t}</Text>))}</Text>
                   </Button>
                 ))}
               </Box>
