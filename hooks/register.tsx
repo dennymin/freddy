@@ -32,8 +32,8 @@ const BOX_FRONT = ' ┌───────┐ │'
 const pad = (rows: string[]) => rows.map(r => r.padEnd(W))
 
 // Sitting up, as in most poses: his face, what is beside his chest, his feet.
-const sitting = (face: string, { ears = '', cheek = '', side = '', feet = '(_______)~' } = {}) =>
-  pad([`  /\\_/\\${ears}`, ` ( ${face} )${cheek}`, ` /     \\${side}`, feet])
+const sitting = (face: string, { ears = '', cheek = '', side = '', feet = '(_u___u_)~' } = {}) =>
+  pad([`  /\\_/\\${ears}`, ` ( ${face} )${cheek}`, ` /|   |\\${side}`, feet])
 
 export function sprite(action: Action, f: number, night = false): string[] {
   switch (action) {
@@ -41,7 +41,7 @@ export function sprite(action: Action, f: number, night = false): string[] {
       // Curled up with his head on the ground and his back behind it. He keeps
       // still: a row is too much for a breath. Only his tail twitches, rarely.
       const z = ['z', ' z', 'Z', 'zZ', ' z', ''][f % 6]
-      return pad([`           ${z}`, '  /\\_/\\.--.', ' ( -.- )   )', `  \\_______/${f % 16 === 15 ? '-' : '~'}`])
+      return pad([`           ${z}`, '  /\\_/\\.--.', ' ( -.- )   )', `  (_)_____/${f % 16 === 15 ? '-' : '~'}`])
     }
     case 'dozing':
       return sitting('-.-', { ears: `  ${['z', 'zZ', 'zZz', ' Zz', '  z', ''][f % 6]}` })
@@ -49,7 +49,7 @@ export function sprite(action: Action, f: number, night = false): string[] {
       const at = f % 14
       if (at < 2) return sitting('-o-') // a yawn
       if (at < 7) return pad([at % 2 ? '          __~' : '          __/', '  /\\_/\\__/  \\', ' ( -w- )    |', '  \\_\\_____|_|']) // front paws out
-      if (at < 11) return pad(['        ___ ~', '  /\\_/\\/   \\/', ' ( -.- )    |', '    ||_____||']) // back arched
+      if (at < 11) return pad(['        ___ ~', '  /\\_/\\/   \\/', ' ( -.- )    |', '    (_)___(_)']) // back arched
       return sitting('^.^')
     }
     case 'pouncing': {
@@ -57,11 +57,12 @@ export function sprite(action: Action, f: number, night = false): string[] {
       // His tail is on the right, so the dot is on the left, before his face.
       const dot = ['•', ' •'][f % 2]?.padEnd(4)
       if (at < 6) {
-        const [tail, legs] = at % 2 ? ['/', '\\/  \\/'] : ['~', '||  ||']
-        return pad([`     /\\_/\\  ${tail}`, `${dot}( O.O )_/`, '    (      )', `     ${legs}`]) // wiggling
+        const [tail, paws] = at % 2 ? ['/', '\\_)__(_/'] : ['~', '(_)__(_)'] // sturdy, treading
+        return pad([`     /\\_/\\  ${tail}`, `${dot}( O.O )_/`, '    (      )', `    ${paws}`]) // wiggling
       }
-      if (at < 8) return pad(['   /\\_/\\  ~', '  ( >w< )_/', '  (      )', '• //   \\\\']) // in the air
-      return pad(['  /\\_/\\    ~', at === 8 ? '•( ^.^ )__/' : '?( o.o )__/', ' (       )', '  \\/   \\/'])
+      if (at < 8) return pad(['   /\\_/\\  ~', '  ( >w< )_/', '  (      )', '• (_/  \\_)']) // in the air
+      // Landed on all fours, side on as when he walks, his tail up behind him
+      return pad(['  /\\_/\\     ~', at === 8 ? '•( ^.^ )____/' : '?( o.o )____/', '  |         |', '  (_)_____(_)'])
     }
     case 'loafing': // low enough to leave a row for the table he is on
       return pad(['  /\\_/\\', ` ( ${f % 8 < 5 ? '-.-' : 'o.o'} )__`, f % 4 < 2 ? ' (________)' : ' (________)~', ' ┬─────────┬'])
@@ -75,12 +76,12 @@ export function sprite(action: Action, f: number, night = false): string[] {
       // A fish in his bowl, gone in three bites
       const at = f % 20
       const fish = ['><>', ' <>', '  >', '']
-      const feet = '(_______)╰──╯'
+      const feet = '(_u___u_)╰──╯'
       if (at < 2) return sitting('O.O', { side: ` ${fish[0]}`, feet })
       if (at >= 14) return sitting(at % 3 === 0 ? '^u^' : '^.^', { feet })
       const bite = Math.floor((at - 2) / 4)
       const chew = (at - 2) % 4
-      if (chew === 0) return pad(['   /\\_/\\', `  ( >o< )${fish[bite]}`, ' /     \\', feet])
+      if (chew === 0) return pad(['   /\\_/\\', `  ( >o< )${fish[bite]}`, ' /|   |\\', feet])
       return sitting(chew === 2 ? '-~-' : '-w-', { side: ` ${fish[bite + 1]}`, feet })
     }
     case 'gazing': {
@@ -104,7 +105,7 @@ export function sprite(action: Action, f: number, night = false): string[] {
         f % 2 ? ' /\\_/\\      ~' : ' /\\_/\\      /',
         '( o.o )____/',
         ' |         |',
-        f % 2 ? '  ||_____||' : '  /\\_____/\\',
+        f % 2 ? ' (_)_____(_)' : '  (_)___(_)', // paws apart, then together
       ])
     case 'petted': {
       // Leaning into the hand, hearts drifting up
@@ -113,8 +114,8 @@ export function sprite(action: Action, f: number, night = false): string[] {
       return pad([
         `${lean}  /\\_/\\`.padEnd(10) + (heart === 3 ? '♥' : heart === 0 ? ' ♥' : ''),
         `${lean} ( ${f % 6 < 4 ? '^w^' : '-w-'} )`.padEnd(10) + (heart === 2 ? '♥' : ''),
-        ' /     \\'.padEnd(10) + (heart === 1 ? ' ♥' : ''),
-        `(_______)${f % 2 ? '~' : '/'}${heart === 0 ? ' ♥' : ''}`,
+        ' /|   |\\'.padEnd(10) + (heart === 1 ? ' ♥' : ''),
+        `(_u___u_)${f % 2 ? '~' : '/'}${heart === 0 ? ' ♥' : ''}`,
       ])
     }
     case 'flopped': // melted into a puddle
@@ -122,22 +123,22 @@ export function sprite(action: Action, f: number, night = false): string[] {
         f % 3 === 2 ? ' '.repeat(10) + '♥' : '',
         '  /\\_/\\'.padEnd(f % 2 ? 10 : 11) + (f % 3 === 2 ? '' : '♥'),
         (f % 4 < 3 ? ' ( ^w^ )___' : ' ( -w- )___') + (f % 3 === 2 ? ' ♥' : ''),
-        ' (_________)' + (f % 2 ? '~' : '/'),
+        ' (_)_____(_)' + (f % 2 ? '~' : '/'),
       ])
     case 'yarn': {
       const at = [10, 11, 12, 12, 11, 10][f % 6] ?? 10
-      return sitting(f % 3 === 0 ? 'O.O' : '^.^', { feet: (f % 2 === 0 ? '(_______)' : '(_______/').padEnd(at) + '@' })
+      return sitting(f % 3 === 0 ? 'O.O' : '^.^', { feet: (f % 2 === 0 ? '(_u___u_)' : '(_u___u/').padEnd(at) + '@' })
     }
     case 'grooming':
       return f % 2 === 0
-        ? pad(['  /\\_/\\', ' ( -w- )/', ' /     /', '(_______)'])
-        : sitting('^.-', { ears: f % 4 === 1 ? '  *' : '', cheek: '_', feet: '(_______)' })
+        ? pad(['  /\\_/\\', ' ( -w- )/', ' /|    /', '(_u_____)'])
+        : sitting('^.-', { ears: f % 4 === 1 ? '  *' : '', cheek: '_', feet: '(_u___u_)' })
     case 'commenting':
       return sitting(f % 2 === 0 ? '^o^' : '^.^')
     case 'observing':
     default: {
       const look = f % 9 === 0 ? '-.-' : ['o.o', 'o.o', 'o.o', '°.°', 'o.o'][f % 5]
-      return sitting(look ?? 'o.o', { feet: f % 4 < 2 ? '(_______)~' : '(_______)/' })
+      return sitting(look ?? 'o.o', { feet: f % 4 < 2 ? '(_u___u_)~' : '(_u___u_)/' })
     }
   }
 }

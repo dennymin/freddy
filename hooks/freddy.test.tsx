@@ -132,7 +132,7 @@ test('a click anywhere on him pets him, and three in a row melt him', async ($, 
   const ui = await $.ui.mount({ ...BUBBLE, surface: 'terminal' })
   for (let n = 0; n < 3; n++) await ui.pointer({ type: 'down', x: 3, y: 1, button: 'left' })
   await ui.unmount()
-  expect((await look($, 'one'))?.join('')).toMatch(/\(_________\)/)
+  expect((await look($, 'one'))?.join('')).toMatch(/\(_\)_____\(_\)/)
 })
 
 test('his blank cells take clicks, and the air over him does not', async ($, on) => {
@@ -179,7 +179,7 @@ test('he is four rows tall under a status line of any height', async ($, on) => 
   expect((await look($, 'one'))?.length).toBe(4)
   const rows = await look($, 'one\ntwo\nthree\nfour\nfive')
   expect((rows?.length ?? 0) >= 6).toBe(true)
-  expect(rows?.at(-1)).toMatch(/\(_______\)/)
+  expect(rows?.at(-1)).toMatch(/\(_u___u_\)/)
   expect(rows?.at(-4)).toMatch(/\/\\_\/\\/)
 })
 
@@ -284,5 +284,5 @@ test('he loafs on a table', async () => {
 })
 
 test('he has a belly in every part of a stretch', async () => {
-  for (let f = 2; f < 11; f++) expect(sprite('stretching', f)[3]).toMatch(/_____/)
+  for (let f = 2; f < 11; f++) expect(sprite('stretching', f)[3]).toMatch(/___/)
 })
