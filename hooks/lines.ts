@@ -25,6 +25,9 @@ export const LINES = {
     'I live here now. In the status bar.',
     'Do you ever just stare at a wall?',
     'That cursor is asking for it.',
+    'I saw that. I see everything.',
+    'I am not fat. I am high-res.',
+    'I was here before the cursor.',
   ],
   turns: ['{n} turns. I napped through most.', '{n} turns! I only have four toes.'],
   edits: ['{n} edits! Purr-ductive.', '{n} edits. My post is jealous.'],
@@ -33,12 +36,27 @@ export const LINES = {
   fails: ['{n} hisses at us today. Rude.', 'Errors: {n}. Lives left: plenty.'],
   waiting: ["Mrrp? Whenever you're ready.", 'An empty box! My favorite.', 'What are we making today?'],
 
+  // What he is up to, or was just now
+  birdWatching: ['That bird owes me money.'],
+  moonWatching: ['The moon is just a big red dot.'],
+  eating: ['Fish again? ...Yes. Fish again.'],
+  boxed: ['This box is load-bearing.'],
+
   // Time of day and week
   lateNight: ['So late. Cats approve. Go to bed.', 'Late zoomies are my job, not yours.', 'Never merge at this hour.'],
   morning: ['Early start! Where is my breakfast?', 'Morning. I have been up since four.'],
+  lunch: ['It is noon. Where is the tuna?', 'Lunch? I could do a second lunch.'],
   monday: ['Mondays. Garfield had a point.'],
   friday: ['Friday! Please do not deploy.'],
   weekend: ['Working weekends? I never work.'],
+
+  // Holidays: January 1, October 31, December 1 to 25
+  newYear: ['Happy New Year! I slept through it.'],
+  halloween: ['Boo. Black cats get the day off.'],
+  tree: ['That tree is for climbing, yes?'],
+
+  // You send a message after half an hour or more away
+  back: ['You came back! I was not worried.', 'Quiet in here. I liked it.'],
 
   // You send a message
   newTask: [
@@ -75,9 +93,12 @@ export const LINES = {
 
   // Particular things Claude runs
   tests: ['Testing! I test gravity, with mugs.', 'Go tests go. *wiggles*'],
+  testsPassed: ['All green! I prefer tuna colored.'],
   testsFailed: ['The tests fell off the table.', 'Red tests! Like the red dot!'],
   commit: ['A commit! Signed, my paw print.', 'Committed. I never commit to a lap.'],
   push: ['I also push things. Off tables.', 'Pushed! No take-backs.'],
+  branch: ['A branch? I would like to climb it.'],
+  merge: ['Merged! Like two cats in one box.'],
   install: ['New packages! Can I have the box?', 'Dependencies? I depend on tuna.'],
   remove: ['Deleting? Not my food bowl, right?'],
   search: ['Did you check under the sofa?'],
@@ -114,9 +135,31 @@ export function lineFor(topic: Topic, fill: { n?: number; tool?: string } = {}):
   return last.replace('{n}', String(fill.n ?? '')).replace('{tool}', fill.tool ?? 'tool')
 }
 
+// What the time and date give him to talk about; a holiday comes up more.
+export function occasions(at: Date): Topic[] {
+  const [hour, day, month, date] = [at.getHours(), at.getDay(), at.getMonth() + 1, at.getDate()]
+  const now: Topic[] = []
+  if (hour >= 23 || hour < 5) now.push('lateNight')
+  if (hour >= 5 && hour < 9) now.push('morning')
+  if (hour === 12) now.push('lunch')
+  if (day === 1) now.push('monday')
+  if (day === 5) now.push('friday')
+  if (day === 0 || day === 6) now.push('weekend')
+  if (month === 1 && date === 1) now.push('newYear', 'newYear', 'newYear')
+  if (month === 10 && date === 31) now.push('halloween', 'halloween', 'halloween')
+  if (month === 12 && date <= 25) now.push('tree')
+  return now
+}
+
+// Whether a test command that succeeded says the tests passed: after a pipe or
+// another command, or in the background, its exit code may not be theirs.
+export const isPlainRun = (command: string) => !/[|;]|&\s*$/.test(command)
+
 // What a shell command is about, if he has something to say on it.
 export function topicOf(command: string): Topic | undefined {
   if (/\bgit\s+push\b/.test(command)) return 'push'
+  if (/\bgit\s+merge\s+(?!--(abort|continue|quit))|\bgh\s+pr\s+merge\b/.test(command)) return 'merge'
+  if (/\bgit\s+(checkout\s+-[bB]|switch\s+(-c|-C|--create)|worktree\s+add)\b/.test(command)) return 'branch'
   if (/\bgit\s+commit\b/.test(command)) return 'commit'
   if (/\b(vitest|jest|pytest|playwright test|(npm|pnpm|yarn|bun|cargo|go)\s+(run\s+)?test|plugin test)\b/.test(command)) return 'tests'
   if (/\b(npm|pnpm|yarn|bun|pip3?|brew)\s+(install|add|ci)\b/.test(command)) return 'install'

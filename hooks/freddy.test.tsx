@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { EngineInterface } from 'claude-code'
 
 import { FACE, scene, sprite } from './register'
-import { LINES, MAX_LINE, topicOf } from './lines'
+import { isPlainRun, LINES, MAX_LINE, occasions, topicOf } from './lines'
 
 const POSES = Object.keys(FACE) as (keyof typeof FACE)[]
 
@@ -93,6 +93,15 @@ test('he knows what a command is about', async () => {
   expect(topicOf('npm install left-pad')).toBe('install')
   expect(topicOf('rm -rf out')).toBe('remove')
   expect(topicOf('ls -la')).toBe(undefined)
+  expect(topicOf('git checkout -b tuna')).toBe('branch')
+  expect(topicOf('git switch -c tuna')).toBe('branch')
+  expect(topicOf('git checkout main')).toBe(undefined)
+  expect(topicOf('git merge tuna')).toBe('merge')
+  expect(topicOf('gh pr merge 12 --squash')).toBe('merge')
+  expect(topicOf('git merge --abort')).toBe(undefined)
+  expect(topicOf('git merge-base a b')).toBe(undefined)
+  expect(isPlainRun('cd x && npm test')).toBe(true)
+  expect(isPlainRun('npm test | tail')).toBe(false)
 })
 
 test('he keeps at an activity, and goes back to it after speaking', async ($, on) => {
@@ -285,4 +294,44 @@ test('he loafs on a table', async () => {
 
 test('he has a belly in every part of a stretch', async () => {
   for (let f = 2; f < 11; f++) expect(sprite('stretching', f)[3]).toMatch(/___/)
+})
+
+test('he knows lunch and the holidays', async () => {
+  expect(occasions(new Date(2027, 0, 1, 10))).toContain('newYear')
+  expect(occasions(new Date(2027, 0, 2, 10))).not.toContain('newYear')
+  expect(occasions(new Date(2027, 9, 31, 10))).toContain('halloween')
+  expect(occasions(new Date(2027, 11, 25, 10))).toContain('tree')
+  expect(occasions(new Date(2027, 11, 26, 10))).not.toContain('tree')
+  expect(occasions(new Date(2027, 5, 2, 12))).toEqual(['lunch'])
+  expect(occasions(new Date(2027, 5, 2, 13))).toEqual([])
+})
+
+test('he welcomes you back after half an hour, and not before', async ($, on) => {
+  const clock = mock.clock(on, { now: 100_000_000 })
+  const shared = new Map<string, unknown>([
+    ['lastActive', 100_000_000 - 40 * 60000],
+    // Busy, so that he makes no remark of his own meanwhile
+    ['activity-2', { action: 'loafing', line: 'x', since: 99_990_000, until: 100_110_000 }],
+  ])
+  on('store.get', (_, e) => ({ value: shared.get(e.key) }))
+  on('store.set', (_, e) => {
+    shared.set(e.key, e.value)
+    return { value: undefined }
+  })
+  on('command.register', () => ({ value: { command: 'freddy' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const bubble = async () => {
+    const ui = await $.ui.mount({ ...BUBBLE, surface: 'terminal' })
+    const said = await ui.find({ type: 'Text', text: /You came back|Quiet in here/ })
+    await ui.unmount()
+    return said
+  }
+  await look($)
+  await $.prompt.submit({ text: 'hi' })
+  expect(await bubble()).toBeTruthy()
+  await clock.advance(60000)
+  await $.prompt.submit({ text: 'again' })
+  expect(await bubble()).toBeFalsy()
 })

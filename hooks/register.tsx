@@ -2,8 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Action, Activity, Freddy } from '../types'
-import { lineFor, topicOf } from './lines'
-import type { Topic } from './lines'
+import { isPlainRun, lineFor, occasions, topicOf, type Topic } from './lines'
 
 const FUR = '#6e6e6e' // dark grey
 const cat = atom(
@@ -245,23 +244,22 @@ const IDLE: Record<Exclude<Action, 'commenting' | 'petted' | 'flopped'>, readonl
 const stats = { turns: 0, tools: 0, edits: 0, fails: 0, startedAt: 0, lastActive: 0 }
 let lastRemarkAt = 0
 
-function sessionRemark(now: number): string {
+// What he has to say on what he is doing.
+const poseTopic = (a: Action | undefined): Topic | undefined =>
+  a === 'gazing' ? (isNight ? 'moonWatching' : 'birdWatching') : a === 'eating' || a === 'boxed' ? a : undefined
+
+function sessionRemark(now: number, doing?: Action): string {
+  const pose = poseTopic(doing)
+  if (pose !== undefined && Math.random() < 0.5) return lineFor(pose)
   if (stats.turns === 0) return lineFor('waiting')
   const mins = Math.round((now - stats.startedAt) / 60000)
-  const at = new Date(now)
-  const hour = at.getHours()
-  const day = at.getDay()
   const about: [Topic, number?][] = [['anytime'], ['anytime'], ['anytime']] // more often than any one fact
   if (stats.turns > 1) about.push(['turns', stats.turns])
   if (stats.edits > 1) about.push(['edits', stats.edits])
   if (stats.tools > 1) about.push(['tools', stats.tools])
   if (mins > 10) about.push(['minutes', mins])
   if (stats.fails > 1) about.push(['fails', stats.fails])
-  if (hour >= 23 || hour < 5) about.push(['lateNight'])
-  if (hour >= 5 && hour < 9) about.push(['morning'])
-  if (day === 1) about.push(['monday'])
-  if (day === 5) about.push(['friday'])
-  if (day === 0 || day === 6) about.push(['weekend'])
+  for (const topic of occasions(new Date(now))) about.push([topic])
   const [topic, n] = pick(about)
   return lineFor(topic, { n })
 }
@@ -285,6 +283,7 @@ let isDraft = false
 // Not 'activity': windows still on 0.6.3 or older write over a pose they do not know there.
 const ACTIVITY = 'activity-2'
 const LAST_ACTIVE = 'lastActive'
+const AWAY_MS = 30 * 60000 // long enough away to be welcomed back
 const LONGEST = 600000 // anything further off than this was not written by us
 let known: Activity | undefined // what this window last saw, should the store fail
 
@@ -340,6 +339,13 @@ async function nextActivity($: EngineInterface, last: Activity | undefined, now:
     return { action: last.back.action, line: last.back.line, since: now, until: now + last.back.left }
   }
   const active = Number((await $.store.get(LAST_ACTIVE).catch(() => 0)) ?? 0)
+  const pose = last !== undefined && now - last.until < 5000 ? poseTopic(last.action) : undefined
+  if (pose !== undefined && Math.random() < 0.3) {
+    // Fresh from the window, his bowl or his box, he may have a word on it.
+    lastRemarkAt = now
+    await update($, cat, (): Freddy => ({ action: 'commenting', line: lineFor(pose), frame: 0, until: now + 10000 }))
+    return undefined
+  }
   const action = last !== undefined && isNap(last.action) ? 'stretching' : choose(now, Math.max(active, stats.lastActive))
   if (action === 'commenting') {
     lastRemarkAt = now
@@ -432,9 +438,13 @@ export const register: Register = on => {
   })
 
   on('prompt.submit', async ($, e, next) => {
+    // The last time any window was used; none on record is no absence.
+    const before = Number((await $.store.get(LAST_ACTIVE).catch(() => 0)) ?? 0)
     await noteActive($)
+    const isBack = !isWorking && before > 0 && stats.lastActive - before > AWAY_MS
     isWorking = true
-    if (Math.random() < 0.4) {
+    if (isBack) await say($, lineFor('back'))
+    else if (Math.random() < 0.4) {
       await say($, lineFor('newTask'))
     }
     return next(e)
@@ -452,7 +462,8 @@ export const register: Register = on => {
       stats.edits += 1
       if (stats.edits % 10 === 0) await say($, lineFor('edits', { n: stats.edits }))
     } else if (topic !== undefined && ran.deny === undefined && Math.random() < 0.5) {
-      await say($, lineFor(topic))
+      const isGreen = topic === 'tests' && e.tool === 'Bash' && e.run_in_background !== true && isPlainRun(e.command)
+      await say($, lineFor(isGreen && Math.random() < 0.6 ? 'testsPassed' : topic))
     }
     return ran
   }).catch(($, e, next) => next(e))
@@ -526,7 +537,7 @@ export const register: Register = on => {
       case 'talk':
       case 'comment':
         lastRemarkAt = now
-        await update($, cat, (): Freddy => ({ action: 'commenting', line: sessionRemark(now), frame: 0, until: now + 12000 }))
+        await update($, cat, (): Freddy => ({ action: 'commenting', line: sessionRemark(now, known?.action), frame: 0, until: now + 12000 }))
         return { text: 'Freddy has thoughts.' }
       default: {
         const hidden = await read($, isHidden)
